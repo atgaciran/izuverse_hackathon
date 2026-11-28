@@ -32,6 +32,7 @@ async def whiteboard_ws(
 ) -> None:
     room_manager = websocket.app.state.room_manager
     orchestrator = websocket.app.state.orchestrator
+    settings = websocket.app.state.settings
 
     room = await room_manager.get_or_restore_room(session_id)
     if not room:
@@ -53,11 +54,24 @@ async def whiteboard_ws(
             data = await websocket.receive_json()
             event_type = data.get("type")
 
+            if event_type == "ping":
+                await websocket.send_json({"type": "pong", "ts": data.get("ts")})
+                continue
+
             if event_type == "audio_chunk":
                 try:
                     payload = AudioChunkPayload.model_validate(data)
                 except ValidationError as exc:
                     await _send_error(websocket, "INVALID_AUDIO_PAYLOAD", str(exc))
+                    continue
+                # Base64 boyutu (~4/3 ham bayt) üst sınır kontrolü
+                estimated_bytes = (len(payload.audio_b64) * 3) // 4
+                if estimated_bytes > settings.max_audio_chunk_bytes:
+                    await _send_error(
+                        websocket,
+                        "AUDIO_CHUNK_TOO_LARGE",
+                        f"Ses paketi çok büyük (maks {settings.max_audio_chunk_bytes} bayt).",
+                    )
                     continue
                 orchestrator.schedule_audio_chunk(
                     room=room,

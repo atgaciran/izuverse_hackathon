@@ -37,6 +37,22 @@ class AIOrchestrator:
     def stt_provider_name(self) -> str:
         return self._stt.provider_name
 
+    def _ensure_queue_worker(self, room: Room) -> None:
+        if room.queue_worker_task is None or room.queue_worker_task.done():
+            room.queue_worker_task = asyncio.create_task(self._utterance_worker(room))
+
+    async def _utterance_worker(self, room: Room) -> None:
+        """Oda başına LLM çağrılarını sıralı işler; peş peşe konuşmalarda base_version çakışmasını önler."""
+        try:
+            while True:
+                client, text = await room.utterance_queue.get()
+                try:
+                    await self._run_llm_delta(room, client, text)
+                finally:
+                    room.utterance_queue.task_done()
+        except asyncio.CancelledError:
+            return
+
     def schedule_audio_chunk(
         self,
         room: Room,
@@ -116,7 +132,19 @@ class AIOrchestrator:
             text=text,
         )
 
-        # 2. Mevcut graf ve base_version anlık görüntüsünü al
+        # 2. LLM delta üretimini oda içi sıralı kuyruğa ekle
+        if room.graph.mode != "LIVE":
+            return
+        self._ensure_queue_worker(room)
+        await room.utterance_queue.put((client, text))
+
+    async def _run_llm_delta(
+        self,
+        room: Room,
+        client: ConnectedClient,
+        text: str,
+    ) -> None:
+        # Mevcut graf ve base_version anlık görüntüsünü al
         async with room.lock:
             if room.graph.mode != "LIVE":
                 return

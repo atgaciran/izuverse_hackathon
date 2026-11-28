@@ -62,9 +62,19 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_service_role_key: str = ""
 
-    # Oda & Interrupt ayarları
+    # LiveKit (Çoklu Cihaz Gerçek Zamanlı Ses)
+    livekit_api_key: str = ""
+    livekit_api_secret: str = ""
+    livekit_url: str = "wss://grup6.solveline.com.tr/livekit"
+
+    # Solveline SMS API (Sponsor Entegrasyonu)
+    solveline_sms_user: str = ""
+    solveline_sms_pass: str = ""
+
+    # Oda, Interrupt & WebSocket Güvenlik Ayarları
     interrupt_lock_timeout_seconds: int = 120
     snapshot_every_n_patches: int = 5
+    max_audio_chunk_bytes: int = 10 * 1024 * 1024  # 10 MB (Groq 25 MB limitinin altında)
 
     @property
     def cors_origin_list(self) -> list[str]:

@@ -49,6 +49,20 @@ class HealthResponse(BaseModel):
     active_rooms: int
 
 
+class LiveKitTokenRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    room_code: str = Field(alias="roomCode", min_length=1)
+    user_id: str = Field(alias="userId", min_length=1)
+    user_name: str = Field(alias="userName", min_length=1)
+
+
+class LiveKitTokenResponse(BaseModel):
+    token: str
+    url: str
+    room_code: str
+
+
 # --- WebSocket: Client -> Server Payloads ---
 
 

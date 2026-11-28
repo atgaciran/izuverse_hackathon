@@ -55,8 +55,18 @@ class Room:
     transcripts: list[TranscriptEntry] = field(default_factory=list)
     undo_stack: list[GraphState] = field(default_factory=list)
     in_flight_ai_tasks: set[asyncio.Task] = field(default_factory=set)
+    utterance_queue: asyncio.Queue = field(default_factory=asyncio.Queue)
+    queue_worker_task: Optional[asyncio.Task] = None
     lock_acquired_at: Optional[float] = None
     patches_since_snapshot: int = 0
+
+    def drain_utterance_queue(self) -> None:
+        while not self.utterance_queue.empty():
+            try:
+                self.utterance_queue.get_nowait()
+                self.utterance_queue.task_done()
+            except asyncio.QueueEmpty:
+                break
 
     def participants_list(self) -> list[ParticipantInfo]:
         return [
@@ -279,7 +289,11 @@ class RoomManager:
             )
             room.lock_acquired_at = time.monotonic()
 
-            # Devam eden (in-flight) AI görevlerini iptal et
+            # Devam eden (in-flight) AI görevlerini ve bekleyen konuşma kuyruğunu iptal et
+            room.drain_utterance_queue()
+            if room.queue_worker_task and not room.queue_worker_task.done():
+                room.queue_worker_task.cancel()
+            room.queue_worker_task = None
             for task in list(room.in_flight_ai_tasks):
                 task.cancel()
             room.in_flight_ai_tasks.clear()
@@ -455,6 +469,10 @@ class RoomManager:
         room = self._rooms.pop(session_id, None)
         if room:
             self._code_to_id.pop(room.room_code, None)
+            room.drain_utterance_queue()
+            if room.queue_worker_task and not room.queue_worker_task.done():
+                room.queue_worker_task.cancel()
+            room.queue_worker_task = None
             for task in list(room.in_flight_ai_tasks):
                 task.cancel()
         await self._repo.delete_session(session_id)

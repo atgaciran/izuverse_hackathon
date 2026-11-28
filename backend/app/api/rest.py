@@ -6,6 +6,8 @@ from app.models.events import (
     CreateSessionRequest,
     CreateSessionResponse,
     HealthResponse,
+    LiveKitTokenRequest,
+    LiveKitTokenResponse,
 )
 
 router = APIRouter(prefix="/api", tags=["sessions"])
@@ -89,3 +91,46 @@ async def delete_session(session_id: str, request: Request) -> dict:
         "existed_in_memory": existed,
         "session_id": session_id,
     }
+
+
+@router.post("/livekit/token", response_model=LiveKitTokenResponse)
+async def create_livekit_token(
+    body: LiveKitTokenRequest,
+    request: Request,
+) -> LiveKitTokenResponse:
+    """Çok cihazlı sesli iletişim için LiveKit oda JWT token'ı üretir."""
+    settings = request.app.state.settings
+    if not settings.livekit_api_key or not settings.livekit_api_secret:
+        raise HTTPException(
+            status_code=503,
+            detail="LiveKit yapılandırılmamış (LIVEKIT_API_KEY / LIVEKIT_API_SECRET eksik).",
+        )
+
+    try:
+        from livekit import api as livekit_api
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="livekit-api paketi sunucuda kurulu değil.",
+        ) from exc
+
+    token = (
+        livekit_api.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
+        .with_identity(body.user_id)
+        .with_name(body.user_name)
+        .with_grants(
+            livekit_api.VideoGrants(
+                room_join=True,
+                room=body.room_code,
+                can_publish=True,
+                can_subscribe=True,
+                can_publish_data=True,
+            )
+        )
+        .to_jwt()
+    )
+    return LiveKitTokenResponse(
+        token=token,
+        url=settings.livekit_url,
+        room_code=body.room_code,
+    )
