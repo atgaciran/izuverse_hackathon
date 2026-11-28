@@ -55,8 +55,10 @@ export function WhiteboardNode({ id, data, selected }: NodeProps) {
   const nodeData = data as unknown as CustomNodeData;
   const style = NODE_STYLES[nodeData.nodeType] ?? NODE_STYLES.process;
   const mode = useWhiteboardStore((s) => s.mode);
+  const lockOwner = useWhiteboardStore((s) => s.lockOwner);
+  const currentUser = useWhiteboardStore((s) => s.currentUser);
   const updateNodeData = useWhiteboardStore((s) => s.updateNodeData);
-  const isEditing = mode === 'PAUSED_EDITING';
+  const isEditing = mode === 'PAUSED_EDITING' && lockOwner?.userId === currentUser.userId;
 
   const [editing, setEditing] = useState(false);
   const [draftLabel, setDraftLabel] = useState(nodeData.label);

@@ -6,6 +6,8 @@ const NODE_TYPES: NodeType[] = ['start', 'process', 'decision', 'actor', 'note',
 
 export function SelectionInspector() {
   const mode = useWhiteboardStore((s) => s.mode);
+  const lockOwner = useWhiteboardStore((s) => s.lockOwner);
+  const currentUser = useWhiteboardStore((s) => s.currentUser);
   const rfNodes = useWhiteboardStore((s) => s.rfNodes);
   const rfEdges = useWhiteboardStore((s) => s.rfEdges);
   const selectedNodeId = useWhiteboardStore((s) => s.selectedNodeId);
@@ -15,7 +17,7 @@ export function SelectionInspector() {
   const updateEdgeData = useWhiteboardStore((s) => s.updateEdgeData);
   const deleteEdge = useWhiteboardStore((s) => s.deleteEdge);
 
-  if (mode !== 'PAUSED_EDITING') return null;
+  if (mode !== 'PAUSED_EDITING' || lockOwner?.userId !== currentUser.userId) return null;
 
   const selectedNode = rfNodes.find((n) => n.id === selectedNodeId);
   const selectedEdge = rfEdges.find((e) => e.id === selectedEdgeId);

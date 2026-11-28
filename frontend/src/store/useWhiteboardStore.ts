@@ -20,34 +20,12 @@ import type {
   SessionMode,
   TranscriptEntry,
 } from '../types/graph';
+import type { ServerWsEvent } from '../types/ws';
 import { applyDagreLayout } from '../utils/layoutDagre';
 import { applyPatchOps } from '../utils/patchApplier';
-
-const INITIAL_NODES: GraphNode[] = [
-  {
-    id: 'n_start',
-    type: 'start',
-    label: 'Kullanıcı Girişi',
-    speaker: { userId: 'u1', name: 'Tolga', color: '#0284c7', timestamp: '14:00:02' },
-  },
-  {
-    id: 'n_cart',
-    type: 'process',
-    label: 'Sepet Onayı',
-    speaker: { userId: 'u2', name: 'Özge', color: '#059669', timestamp: '14:00:08' },
-  },
-  {
-    id: 'n_payment',
-    type: 'decision',
-    label: 'Ödeme Başarılı mı?',
-    speaker: { userId: 'u2', name: 'Özge', color: '#059669', timestamp: '14:00:14' },
-  },
-];
-
-const INITIAL_EDGES: GraphEdge[] = [
-  { id: 'e_1', source: 'n_start', target: 'n_cart', animated: true },
-  { id: 'e_2', source: 'n_cart', target: 'n_payment', animated: true },
-];
+import { WhiteboardWsClient, type WsConnectionStatus } from '../services/wsClient';
+import { LiveKitAudioClient, type LiveKitStatus } from '../services/livekitClient';
+import { requestLiveKitToken } from '../services/api';
 
 const DEFAULT_LABELS: Record<NodeType, string> = {
   start: 'Başlangıç',
@@ -108,19 +86,42 @@ export function fromReactFlow(nodes: Node[], edges: Edge[]): { nodes: GraphNode[
   };
 }
 
+let wsClientInstance: WhiteboardWsClient | null = null;
+let livekitClientInstance: LiveKitAudioClient | null = null;
+
 interface WhiteboardStore {
+  joined: boolean;
   sessionId: string;
+  roomCode: string;
   version: number;
   mode: SessionMode;
   lockOwner: { userId: string; name: string } | null;
   currentUser: Participant;
   participants: Participant[];
+  wsStatus: WsConnectionStatus;
+  livekitStatus: LiveKitStatus;
+  lastError: string | null;
+
   rfNodes: Node[];
   rfEdges: Edge[];
   selectedNodeId: string | null;
   selectedEdgeId: string | null;
   transcripts: TranscriptEntry[];
   history: Array<{ nodes: Node[]; edges: Edge[]; version: number }>;
+
+  joinRoom: (params: {
+    sessionId: string;
+    roomCode: string;
+    userId: string;
+    userName: string;
+  }) => Promise<void>;
+  leaveRoom: () => void;
+  clearError: () => void;
+  setLiveKitMic: (enabled: boolean) => Promise<void>;
+
+  handleServerEvent: (event: ServerWsEvent) => void;
+  sendTranscriptText: (text: string) => void;
+  sendAudioChunk: (audioBase64: string, mimeType: string, seq: number) => void;
 
   onNodesChange: (changes: NodeChange[]) => void;
   onEdgesChange: (changes: EdgeChange[]) => void;
@@ -148,44 +149,138 @@ interface WhiteboardStore {
   exportGraphState: () => GraphState;
 }
 
-const initialRfEdges = toReactFlowEdges(INITIAL_EDGES);
-const initialRfNodes = applyDagreLayout(toReactFlowNodes(INITIAL_NODES), initialRfEdges, 'TB', false);
-
 export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
-  sessionId: 'WB-DEMO',
-  version: 1,
+  joined: false,
+  sessionId: '',
+  roomCode: '',
+  version: 0,
   mode: 'LIVE',
   lockOwner: null,
-  currentUser: { userId: 'u1', name: 'Tolga', color: '#0284c7' },
-  participants: [
-    { userId: 'u1', name: 'Tolga', color: '#0284c7' },
-    { userId: 'u2', name: 'Özge', color: '#059669' },
-  ],
-  rfNodes: initialRfNodes,
-  rfEdges: initialRfEdges,
+  currentUser: { userId: '', name: '', color: '#0284c7' },
+  participants: [],
+  wsStatus: 'disconnected',
+  livekitStatus: 'disconnected',
+  lastError: null,
+
+  rfNodes: [],
+  rfEdges: [],
   selectedNodeId: null,
   selectedEdgeId: null,
-  transcripts: [
-    {
-      id: 't1',
-      userId: 'u1',
-      userName: 'Tolga',
-      text: 'Kullanıcı giriş yaptıktan sonra sepet onayına geçsin.',
-      timestamp: '14:00:02',
-    },
-    {
-      id: 't2',
-      userId: 'u2',
-      userName: 'Özge',
-      text: 'Sonra ödeme başarılı mı diye kontrol edelim.',
-      timestamp: '14:00:14',
-    },
-  ],
+  transcripts: [],
   history: [],
 
+  joinRoom: async ({ sessionId, roomCode, userId, userName }) => {
+    // URL'ye ?room=WB-XXXX ekle (paylaşım kolaylığı)
+    const nextUrl = new URL(window.location.href);
+    nextUrl.searchParams.set('room', roomCode);
+    window.history.replaceState({}, '', nextUrl.toString());
+
+    set({
+      joined: true,
+      sessionId,
+      roomCode,
+      currentUser: { userId, name: userName, color: '#0284c7' },
+      lastError: null,
+    });
+
+    // 1. WebSocket oda bağlantısı
+    wsClientInstance?.disconnect();
+    wsClientInstance = new WhiteboardWsClient(
+      (event) => get().handleServerEvent(event),
+      (status) => set({ wsStatus: status })
+    );
+    wsClientInstance.connect(roomCode, userId, userName);
+
+    // 2. LiveKit ses odası bağlantısı (aynı roomCode ile otomatik oda)
+    try {
+      const lk = await requestLiveKitToken(roomCode, userId, userName);
+      livekitClientInstance?.disconnect();
+      livekitClientInstance = new LiveKitAudioClient((status) =>
+        set({ livekitStatus: status })
+      );
+      await livekitClientInstance.connect(lk.url, lk.token, false);
+    } catch {
+      // LiveKit opsiyonel; bağlanamazsa WebSocket + tuval çalışmaya devam eder
+      set({ livekitStatus: 'error' });
+    }
+  },
+
+  leaveRoom: () => {
+    wsClientInstance?.disconnect();
+    wsClientInstance = null;
+    livekitClientInstance?.disconnect();
+    livekitClientInstance = null;
+    set({
+      joined: false,
+      sessionId: '',
+      roomCode: '',
+      rfNodes: [],
+      rfEdges: [],
+      participants: [],
+      transcripts: [],
+      mode: 'LIVE',
+      lockOwner: null,
+      wsStatus: 'disconnected',
+      livekitStatus: 'disconnected',
+      lastError: null,
+    });
+  },
+
+  clearError: () => set({ lastError: null }),
+
+  setLiveKitMic: async (enabled: boolean) => {
+    await livekitClientInstance?.setMicrophoneEnabled(enabled);
+  },
+
+  handleServerEvent: (event) => {
+    switch (event.type) {
+      case 'state_sync':
+        get().syncFromServer(event.graph, event.participants, event.transcripts);
+        break;
+      case 'transcript_added':
+        get().addTranscript({
+          id: event.id,
+          userId: event.user_id,
+          userName: event.user_name,
+          text: event.text,
+          timestamp: event.timestamp,
+        });
+        break;
+      case 'graph_patch':
+        get().applyIncomingPatch(event.operations, event.version);
+        break;
+      case 'session_paused':
+        set({
+          mode: 'PAUSED_EDITING',
+          lockOwner: event.lock_owner,
+        });
+        break;
+      case 'error':
+        set({ lastError: `${event.code}: ${event.message}` });
+        break;
+    }
+  },
+
+  sendTranscriptText: (text: string) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    wsClientInstance?.send({ type: 'transcript_input', text: trimmed });
+  },
+
+  sendAudioChunk: (audioBase64: string, mimeType: string, seq: number) => {
+    wsClientInstance?.send({
+      type: 'audio_chunk',
+      audio_b64: audioBase64,
+      mime_type: mimeType,
+      seq,
+    });
+  },
+
   onNodesChange: (changes) => {
-    if (get().mode !== 'PAUSED_EDITING') {
-      // LIVE modda yalnızca boyut ölçümü (dimensions) gibi iç değişikliklere izin ver
+    const { mode, lockOwner, currentUser } = get();
+    const isMyLock = mode === 'PAUSED_EDITING' && lockOwner?.userId === currentUser.userId;
+
+    if (!isMyLock) {
       const safeChanges = changes.filter((c) => c.type === 'dimensions');
       if (safeChanges.length > 0) {
         set({ rfNodes: applyNodeChanges(safeChanges, get().rfNodes) });
@@ -201,12 +296,14 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
   },
 
   onEdgesChange: (changes) => {
-    if (get().mode !== 'PAUSED_EDITING') return;
+    const { mode, lockOwner, currentUser } = get();
+    if (mode !== 'PAUSED_EDITING' || lockOwner?.userId !== currentUser.userId) return;
     set({ rfEdges: applyEdgeChanges(changes, get().rfEdges) });
   },
 
   onConnect: (connection) => {
-    if (get().mode !== 'PAUSED_EDITING') return;
+    const { mode, lockOwner, currentUser } = get();
+    if (mode !== 'PAUSED_EDITING' || lockOwner?.userId !== currentUser.userId) return;
     const newEdge: Edge = {
       ...connection,
       id: `e_${Date.now()}`,
@@ -226,7 +323,8 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
   },
 
   setSelection: (nodeId, edgeId) => {
-    if (get().mode !== 'PAUSED_EDITING') {
+    const { mode, lockOwner, currentUser } = get();
+    if (mode !== 'PAUSED_EDITING' || lockOwner?.userId !== currentUser.userId) {
       set({ selectedNodeId: null, selectedEdgeId: null });
       return;
     }
@@ -234,8 +332,8 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
   },
 
   addNodeAt: (type, position) => {
-    if (get().mode !== 'PAUSED_EDITING') return;
-    const { rfNodes } = get();
+    const { mode, lockOwner, currentUser, rfNodes } = get();
+    if (mode !== 'PAUSED_EDITING' || lockOwner?.userId !== currentUser.userId) return;
     const id = `n_${Date.now()}`;
     const pos = position ?? {
       x: 120 + (rfNodes.length % 4) * 50,
@@ -262,7 +360,8 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
   },
 
   updateNodeData: (nodeId, patch) => {
-    if (get().mode !== 'PAUSED_EDITING') return;
+    const { mode, lockOwner, currentUser } = get();
+    if (mode !== 'PAUSED_EDITING' || lockOwner?.userId !== currentUser.userId) return;
     set((state) => ({
       rfNodes: state.rfNodes.map((n) =>
         n.id === nodeId ? { ...n, data: { ...n.data, ...patch } } : n
@@ -271,7 +370,8 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
   },
 
   deleteNode: (nodeId) => {
-    if (get().mode !== 'PAUSED_EDITING') return;
+    const { mode, lockOwner, currentUser } = get();
+    if (mode !== 'PAUSED_EDITING' || lockOwner?.userId !== currentUser.userId) return;
     set((state) => ({
       rfNodes: state.rfNodes.filter((n) => n.id !== nodeId),
       rfEdges: state.rfEdges.filter((e) => e.source !== nodeId && e.target !== nodeId),
@@ -280,14 +380,16 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
   },
 
   updateEdgeData: (edgeId, patch) => {
-    if (get().mode !== 'PAUSED_EDITING') return;
+    const { mode, lockOwner, currentUser } = get();
+    if (mode !== 'PAUSED_EDITING' || lockOwner?.userId !== currentUser.userId) return;
     set((state) => ({
       rfEdges: state.rfEdges.map((e) => (e.id === edgeId ? { ...e, ...patch } : e)),
     }));
   },
 
   deleteEdge: (edgeId) => {
-    if (get().mode !== 'PAUSED_EDITING') return;
+    const { mode, lockOwner, currentUser } = get();
+    if (mode !== 'PAUSED_EDITING' || lockOwner?.userId !== currentUser.userId) return;
     set((state) => ({
       rfEdges: state.rfEdges.filter((e) => e.id !== edgeId),
       selectedEdgeId: state.selectedEdgeId === edgeId ? null : state.selectedEdgeId,
@@ -295,54 +397,35 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
   },
 
   startInterrupt: () => {
-    const { rfNodes, rfEdges, version, currentUser, history, mode } = get();
+    const { mode } = get();
     if (mode === 'PAUSED_EDITING') return;
-    set({
-      mode: 'PAUSED_EDITING',
-      lockOwner: { userId: currentUser.userId, name: currentUser.name },
-      history: [...history.slice(-19), { nodes: rfNodes, edges: rfEdges, version }],
-    });
+    // Backend'den atomik kilit iste; onaylanınca session_paused event'iyle herkes güncellenir
+    wsClientInstance?.send({ type: 'interrupt_start' });
   },
 
   commitAndResume: () => {
-    set((state) => ({
-      version: state.version + 1,
-      mode: 'LIVE',
-      lockOwner: null,
-      selectedNodeId: null,
-      selectedEdgeId: null,
-    }));
+    const graphState = get().exportGraphState();
+    wsClientInstance?.send({
+      type: 'interrupt_resume',
+      graph: graphState,
+      base_version: graphState.version,
+    });
+    set({ selectedNodeId: null, selectedEdgeId: null });
   },
 
   resumeWithGraph: (nodes, edges) => {
-    const nextRfEdges = toReactFlowEdges(edges);
-    const nextRfNodes = applyDagreLayout(toReactFlowNodes(nodes), nextRfEdges, 'TB', true);
-    set((state) => ({
-      rfNodes: nextRfNodes,
-      rfEdges: nextRfEdges,
-      version: state.version + 1,
-      mode: 'LIVE',
-      lockOwner: null,
-    }));
+    const { sessionId, version, mode, lockOwner } = get();
+    const graphState: GraphState = { sessionId, version, mode, lockOwner, nodes, edges };
+    wsClientInstance?.send({
+      type: 'interrupt_resume',
+      graph: graphState,
+      base_version: version,
+    });
   },
 
   cancelInterrupt: () => {
-    const { history } = get();
-    const last = history[history.length - 1];
-    if (last) {
-      set({
-        rfNodes: last.nodes,
-        rfEdges: last.edges,
-        version: last.version,
-        mode: 'LIVE',
-        lockOwner: null,
-        selectedNodeId: null,
-        selectedEdgeId: null,
-        history: history.slice(0, -1),
-      });
-    } else {
-      set({ mode: 'LIVE', lockOwner: null });
-    }
+    wsClientInstance?.send({ type: 'interrupt_cancel' });
+    set({ selectedNodeId: null, selectedEdgeId: null });
   },
 
   applyIncomingPatch: (ops, nextVersion) => {
@@ -378,7 +461,10 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
   },
 
   addTranscript: (entry) => {
-    set((state) => ({ transcripts: [...state.transcripts, entry] }));
+    set((state) => {
+      if (state.transcripts.some((t) => t.id === entry.id)) return state;
+      return { transcripts: [...state.transcripts, entry] };
+    });
   },
 
   reLayoutAll: (direction = 'TB') => {
@@ -388,15 +474,7 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
   },
 
   undo: () => {
-    const { history } = get();
-    if (history.length === 0) return;
-    const prev = history[history.length - 1];
-    set({
-      rfNodes: prev.nodes,
-      rfEdges: prev.edges,
-      version: prev.version,
-      history: history.slice(0, -1),
-    });
+    wsClientInstance?.send({ type: 'undo_request' });
   },
 
   exportGraphState: () => {

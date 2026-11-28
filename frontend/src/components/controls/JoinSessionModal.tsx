@@ -1,0 +1,188 @@
+import { useState } from 'react';
+import { FiLogIn, FiPlusCircle, FiShield } from 'react-icons/fi';
+import { createSession, getSession } from '../../services/api';
+
+interface JoinSessionModalProps {
+  initialRoomCode?: string;
+  onJoined: (params: {
+    sessionId: string;
+    roomCode: string;
+    userId: string;
+    userName: string;
+  }) => void;
+}
+
+export function JoinSessionModal({ initialRoomCode = '', onJoined }: JoinSessionModalProps) {
+  const [userName, setUserName] = useState('');
+  const [roomCode, setRoomCode] = useState(initialRoomCode);
+  const [roomTitle, setRoomTitle] = useState('Canlı Beyin Fırtınası');
+  const [mode, setMode] = useState<'join' | 'create'>(initialRoomCode ? 'join' : 'create');
+  const [kvkkAccepted, setKvkkAccepted] = useState(true);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = userName.trim();
+    if (!cleanName) {
+      setError('Lütfen adınızı girin.');
+      return;
+    }
+    if (!kvkkAccepted) {
+      setError('Devam etmek için KVKK ses işleme onayını işaretleyin.');
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const userId = `u_${Math.random().toString(36).slice(2, 10)}`;
+
+      if (mode === 'create') {
+        const created = await createSession(roomTitle.trim() || 'Canlı Oturum');
+        onJoined({
+          sessionId: created.session_id,
+          roomCode: created.room_code,
+          userId,
+          userName: cleanName,
+        });
+      } else {
+        const cleanCode = roomCode.trim().toUpperCase();
+        if (!cleanCode) {
+          setError('Lütfen oda kodunu girin (örn: WB-4821).');
+          setLoading(false);
+          return;
+        }
+        const existing = await getSession(cleanCode);
+        onJoined({
+          sessionId: existing.session_id,
+          roomCode: existing.room_code,
+          userId,
+          userName: cleanName,
+        });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Odaya bağlanılamadı.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
+        <div className="mb-5">
+          <h1 className="text-xl font-bold text-slate-900">Whiteboard-Live</h1>
+          <p className="mt-1 text-xs text-slate-500">
+            Konuşurken kendi kendini çizen çok kullanıcılı canlı diyagram tuvali
+          </p>
+        </div>
+
+        <div className="mb-4 grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1 text-xs font-medium">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('create');
+              setError(null);
+            }}
+            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 transition ${
+              mode === 'create'
+                ? 'bg-white text-sky-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <FiPlusCircle className="h-3.5 w-3.5" />
+            Yeni Oda Oluştur
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('join');
+              setError(null);
+            }}
+            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 transition ${
+              mode === 'join'
+                ? 'bg-white text-sky-700 shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <FiLogIn className="h-3.5 w-3.5" />
+            Oda Koduyla Katıl
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">Adınız</label>
+            <input
+              value={userName}
+              onChange={(e) => setUserName(e.target.value)}
+              placeholder="Örn: Tolga"
+              autoFocus
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none"
+            />
+          </div>
+
+          {mode === 'create' ? (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">
+                Oturum Başlığı
+              </label>
+              <input
+                value={roomTitle}
+                onChange={(e) => setRoomTitle(e.target.value)}
+                placeholder="Örn: E-Ticaret Ödeme Akışı"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none"
+              />
+            </div>
+          ) : (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Oda Kodu</label>
+              <input
+                value={roomCode}
+                onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
+                placeholder="Örn: WB-4821"
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm uppercase text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none"
+              />
+            </div>
+          )}
+
+          <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] leading-relaxed text-slate-600">
+            <input
+              type="checkbox"
+              checked={kvkkAccepted}
+              onChange={(e) => setKvkkAccepted(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              <strong className="inline-flex items-center gap-1 text-slate-800">
+                <FiShield className="h-3 w-3 text-emerald-600" /> KVKK (6698) Bilgilendirmesi:
+              </strong>{' '}
+              Ses akışı yalnızca anlık yazıya çevirme ve sesli iletişim için bellek içinde işlenir;
+              ham ses kayıtları diskte veya veritabanında saklanmaz.
+            </span>
+          </label>
+
+          {error && (
+            <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full rounded-lg bg-sky-600 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-500 disabled:opacity-60"
+          >
+            {loading
+              ? 'Bağlanılıyor...'
+              : mode === 'create'
+              ? 'Oda Oluştur ve Başla'
+              : 'Odaya Katıl'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

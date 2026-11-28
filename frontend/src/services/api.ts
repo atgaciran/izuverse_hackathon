@@ -1,22 +1,72 @@
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
 
-export async function createSession(title = 'Canlı Oturum') {
+export interface CreateSessionResult {
+  session_id: string;
+  room_code: string;
+  title: string;
+}
+
+export interface LiveKitTokenResult {
+  token: string;
+  url: string;
+  room_code: string;
+}
+
+export async function createSession(title = 'Canlı Oturum'): Promise<CreateSessionResult> {
   const res = await fetch(`${API_URL}/api/sessions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ title }),
   });
-  if (!res.ok) throw new Error('Oturum oluşturulamadı');
-  return res.json() as Promise<{ session_id: string; room_code: string }>;
+  if (!res.ok) {
+    throw new Error('Oturum oluşturulamadı');
+  }
+  return res.json();
+}
+
+export async function getSession(sessionIdOrCode: string) {
+  const res = await fetch(`${API_URL}/api/sessions/${encodeURIComponent(sessionIdOrCode)}`);
+  if (!res.ok) {
+    throw new Error('Oda bulunamadı. Oda kodunu kontrol edin.');
+  }
+  return res.json() as Promise<{
+    session_id: string;
+    room_code: string;
+    title: string;
+  }>;
+}
+
+export async function requestLiveKitToken(
+  roomCode: string,
+  userId: string,
+  userName: string
+): Promise<LiveKitTokenResult> {
+  const res = await fetch(`${API_URL}/api/livekit/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      room_code: roomCode,
+      user_id: userId,
+      user_name: userName,
+    }),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(errText || 'LiveKit ses tokenı alınamadı');
+  }
+  return res.json();
 }
 
 export async function requestMeetingSummary(sessionId: string) {
   const res = await fetch(`${API_URL}/api/sessions/${encodeURIComponent(sessionId)}/summary`, {
     method: 'POST',
   });
-  if (!res.ok) throw new Error('Toplantı özeti alınamadı');
+  if (!res.ok) {
+    throw new Error('Toplantı özeti alınamadı');
+  }
   return res.json() as Promise<{
     summary_md: string;
     action_items: Array<{ owner: string; task: string; priority?: string }>;
+    mermaid_code?: string;
   }>;
 }

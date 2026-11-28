@@ -2,6 +2,7 @@ import type { GraphState, Participant, PatchOp, SpeakerInfo, TranscriptEntry } f
 
 // Client -> Server WebSocket Events (Backend app/api/ws.py ile birebir uyumlu)
 export type ClientWsEvent =
+  | { type: 'ping'; ts?: number }
   | { type: 'audio_chunk'; audio_b64: string; mime_type: string; seq: number }
   | { type: 'transcript_input'; text: string }
   | { type: 'interrupt_start' }
@@ -11,6 +12,7 @@ export type ClientWsEvent =
 
 // Server -> Client WebSocket Events (Backend app/core/room_manager.py ile birebir uyumlu)
 export type ServerWsEvent =
+  | { type: 'pong'; ts?: number }
   | {
       type: 'state_sync';
       graph: GraphState;

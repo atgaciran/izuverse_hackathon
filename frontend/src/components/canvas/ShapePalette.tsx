@@ -22,9 +22,12 @@ const SHAPES: Array<{ type: NodeType; label: string; color: string; icon: React.
 
 export function ShapePalette() {
   const mode = useWhiteboardStore((s) => s.mode);
+  const lockOwner = useWhiteboardStore((s) => s.lockOwner);
+  const currentUser = useWhiteboardStore((s) => s.currentUser);
   const addNodeAt = useWhiteboardStore((s) => s.addNodeAt);
   const startInterrupt = useWhiteboardStore((s) => s.startInterrupt);
-  const isEditing = mode === 'PAUSED_EDITING';
+  const isEditing = mode === 'PAUSED_EDITING' && lockOwner?.userId === currentUser.userId;
+  const isLockedByOther = mode === 'PAUSED_EDITING' && !isEditing;
 
   const onDragStart = (event: React.DragEvent, nodeType: NodeType) => {
     if (!isEditing) {
@@ -44,14 +47,20 @@ export function ShapePalette() {
 
       {!isEditing && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-800">
-          Düğüm ve bağlantı eklemek için Interrupt moduna geç.
-          <button
-            onClick={startInterrupt}
-            className="mt-2 flex w-full items-center justify-center gap-1 rounded-md bg-amber-500 px-2 py-1 text-[11px] font-semibold text-white hover:bg-amber-600"
-          >
-            <FiPauseCircle className="h-3.5 w-3.5" />
-            Interrupt Başlat
-          </button>
+          {isLockedByOther ? (
+            <span>Şu an {lockOwner?.name} düzenliyor. Bitirmesini bekleyin.</span>
+          ) : (
+            <>
+              Düğüm ve bağlantı eklemek için Interrupt moduna geç.
+              <button
+                onClick={startInterrupt}
+                className="mt-2 flex w-full items-center justify-center gap-1 rounded-md bg-amber-500 px-2 py-1 text-[11px] font-semibold text-white hover:bg-amber-600"
+              >
+                <FiPauseCircle className="h-3.5 w-3.5" />
+                Interrupt Başlat
+              </button>
+            </>
+          )}
         </div>
       )}
 

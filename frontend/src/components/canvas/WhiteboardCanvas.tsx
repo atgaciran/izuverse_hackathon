@@ -16,6 +16,8 @@ interface WhiteboardCanvasProps {
 
 function WhiteboardCanvasInner({ canvasRef }: WhiteboardCanvasProps) {
   const mode = useWhiteboardStore((s) => s.mode);
+  const lockOwner = useWhiteboardStore((s) => s.lockOwner);
+  const currentUser = useWhiteboardStore((s) => s.currentUser);
   const rfNodes = useWhiteboardStore((s) => s.rfNodes);
   const rfEdges = useWhiteboardStore((s) => s.rfEdges);
   const onNodesChange = useWhiteboardStore((s) => s.onNodesChange);
@@ -25,7 +27,7 @@ function WhiteboardCanvasInner({ canvasRef }: WhiteboardCanvasProps) {
   const setSelection = useWhiteboardStore((s) => s.setSelection);
   const { screenToFlowPosition } = useReactFlow();
 
-  const isEditing = mode === 'PAUSED_EDITING';
+  const isEditing = mode === 'PAUSED_EDITING' && lockOwner?.userId === currentUser.userId;
 
   const onDragOver = (event: React.DragEvent) => {
     if (!isEditing) return;

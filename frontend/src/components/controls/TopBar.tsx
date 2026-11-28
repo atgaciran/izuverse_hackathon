@@ -1,64 +1,129 @@
 import { useRef, useState } from 'react';
 import {
+  FiCopy,
   FiGrid,
+  FiHeadphones,
+  FiLogOut,
   FiMic,
   FiMicOff,
   FiPauseCircle,
   FiPlayCircle,
   FiRotateCcw,
+  FiUsers,
 } from 'react-icons/fi';
 import { useWhiteboardStore } from '../../store/useWhiteboardStore';
 import { MicrophoneCapture } from '../../services/audioCapture';
 
 export function TopBar() {
-  const sessionId = useWhiteboardStore((s) => s.sessionId);
+  const roomCode = useWhiteboardStore((s) => s.roomCode);
   const version = useWhiteboardStore((s) => s.version);
   const mode = useWhiteboardStore((s) => s.mode);
   const lockOwner = useWhiteboardStore((s) => s.lockOwner);
+  const currentUser = useWhiteboardStore((s) => s.currentUser);
+  const participants = useWhiteboardStore((s) => s.participants);
+  const wsStatus = useWhiteboardStore((s) => s.wsStatus);
+  const livekitStatus = useWhiteboardStore((s) => s.livekitStatus);
+
   const startInterrupt = useWhiteboardStore((s) => s.startInterrupt);
   const commitAndResume = useWhiteboardStore((s) => s.commitAndResume);
   const cancelInterrupt = useWhiteboardStore((s) => s.cancelInterrupt);
   const reLayoutAll = useWhiteboardStore((s) => s.reLayoutAll);
   const undo = useWhiteboardStore((s) => s.undo);
+  const leaveRoom = useWhiteboardStore((s) => s.leaveRoom);
+  const sendAudioChunk = useWhiteboardStore((s) => s.sendAudioChunk);
+  const setLiveKitMic = useWhiteboardStore((s) => s.setLiveKitMic);
 
   const [isRecording, setIsRecording] = useState(false);
+  const [copied, setCopied] = useState(false);
   const micRef = useRef<MicrophoneCapture | null>(null);
+
+  const isMyLock = mode === 'PAUSED_EDITING' && lockOwner?.userId === currentUser.userId;
+  const isLockedByOther = mode === 'PAUSED_EDITING' && !isMyLock;
 
   const toggleMic = async () => {
     if (isRecording) {
       micRef.current?.stop();
+      await setLiveKitMic(false);
       setIsRecording(false);
       return;
     }
 
     micRef.current = new MicrophoneCapture();
     await micRef.current.start({
-      onAudioChunk: (_b64, _mime, seq) => {
-        console.debug('Audio chunk captured:', seq);
+      onAudioChunk: (b64, mime, seq) => {
+        sendAudioChunk(b64, mime, seq);
       },
       onError: (msg) => {
         alert(msg);
         setIsRecording(false);
       },
     });
+    await setLiveKitMic(true);
     setIsRecording(true);
+  };
+
+  const handleCopyInvite = () => {
+    const inviteUrl = `${window.location.origin}/?room=${encodeURIComponent(roomCode)}`;
+    navigator.clipboard.writeText(inviteUrl);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
   };
 
   return (
     <header className="flex h-14 items-center justify-between border-b border-slate-200 bg-white px-4 shadow-xs">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5">
         <span className="text-base font-bold tracking-tight text-slate-900">Whiteboard-Live</span>
-        <span className="rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-mono font-medium text-sky-700">
-          Oda: {sessionId}
-        </span>
+
+        {roomCode && (
+          <button
+            onClick={handleCopyInvite}
+            title="Oda davet linkini kopyala"
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-100 px-2 py-0.5 text-xs font-mono font-medium text-sky-700 hover:bg-slate-200"
+          >
+            {roomCode}
+            <FiCopy className="h-3 w-3" />
+            {copied && <span className="font-sans text-[10px] text-emerald-700">Kopyalandı</span>}
+          </button>
+        )}
+
         <span className="text-xs font-medium text-slate-500">v{version}</span>
 
-        {mode === 'LIVE' ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
-            CANLI (AI Aktif)
-          </span>
-        ) : (
+        <span
+          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+            wsStatus === 'connected'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+              : 'border-amber-200 bg-amber-50 text-amber-700'
+          }`}
+        >
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              wsStatus === 'connected' ? 'bg-emerald-500' : 'bg-amber-500'
+            }`}
+          />
+          {wsStatus === 'connected' ? 'Bağlı' : 'Bağlanıyor...'}
+        </span>
+
+        <span
+          title={`LiveKit Ses Odası: ${livekitStatus}`}
+          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+            livekitStatus === 'connected'
+              ? 'border-sky-200 bg-sky-50 text-sky-700'
+              : 'border-slate-200 bg-slate-50 text-slate-500'
+          }`}
+        >
+          <FiHeadphones className="h-3 w-3" />
+          {livekitStatus === 'connected' ? 'Ses Odası' : 'Ses Kapalı'}
+        </span>
+
+        <span
+          title={participants.map((p) => p.name).join(', ')}
+          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-600"
+        >
+          <FiUsers className="h-3 w-3" />
+          {participants.length}
+        </span>
+
+        {mode === 'PAUSED_EDITING' && (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
             <span className="h-2 w-2 rounded-full bg-amber-500" />
             INTERRUPT ({lockOwner?.name} düzenliyor)
@@ -87,7 +152,7 @@ export function TopBar() {
             <FiPauseCircle className="h-4 w-4" />
             Interrupt (Düzenle)
           </button>
-        ) : (
+        ) : isMyLock ? (
           <div className="flex items-center gap-1.5">
             <button
               onClick={cancelInterrupt}
@@ -103,6 +168,14 @@ export function TopBar() {
               Kaydet ve Devam Et
             </button>
           </div>
+        ) : (
+          <button
+            disabled={isLockedByOther}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-400"
+          >
+            <FiPauseCircle className="h-4 w-4" />
+            {lockOwner?.name} Düzenliyor
+          </button>
         )}
 
         <button
@@ -121,6 +194,14 @@ export function TopBar() {
         >
           <FiRotateCcw className="h-4 w-4" />
           Geri Al
+        </button>
+
+        <button
+          onClick={leaveRoom}
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-500 hover:bg-rose-50 hover:text-rose-600"
+          title="Odadan Çık"
+        >
+          <FiLogOut className="h-4 w-4" />
         </button>
       </div>
     </header>
