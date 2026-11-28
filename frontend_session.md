@@ -2,59 +2,70 @@
 
 **Sorumlu:** Tolga (Takım Kaptanı — Frontend + Backend Destek)  
 **Çalışma Klasörü:** `izuverse_hackathon/frontend/`  
-**Referanslar:** `frontend_sistem_mimarisi.md`, `entegrasyon_analizi.md`
+**Referanslar:** `frontend_sistem_mimarisi.md`, `entegrasyon_analizi.md`  
+**Son Güncelleme:** 2026-11-28 22:45
 
 ---
 
 ## 1. Tamamlanan İşler
 
-- [x] **Proje İskeleti & Açık Tema:** Vite + React 19 + TypeScript + Tailwind CSS v4 (temiz açık tema, mor kaldırıldı) + `react-icons` + `Dockerfile` & `nginx.conf`.
+- [x] **Proje İskeleti & Açık Tema:** Vite + React 19 + TypeScript + Tailwind CSS v4 (açık tema, mor kaldırıldı) + `react-icons` + `Dockerfile` & `nginx.conf`.
 - [x] **React Flow + Dagre Tuvali (`WhiteboardCanvas.tsx`, `layoutDagre.ts`):**
-  - `@xyflow/react` + `@dagrejs/dagre` (React Flow v12 `node.measured` dinamik boyutlarıyla doğru merkez → sol üst köşe dönüşümü).
+  - `@xyflow/react` + `@dagrejs/dagre` (React Flow v12 `node.measured` dinamik boyutlarıyla merkez → sol üst köşe dönüşümü).
   - MiniMap ve sağ alttaki "React Flow" yazısı kaldırıldı.
-- [x] **draw.io Tarzı Görsel Düzenleme (Sadece Interrupt Modunda Aktif):**
-  - `ShapePalette.tsx` (6 şekil tipi: sürükle-bırak veya tıkla ekle; `LIVE` modda kilitli).
-  - `CustomNodes.tsx` (sade düğümler — isim rozeti kaldırıldı; çift tıkla yerinde metin düzenleme; 4 yönlü bağlantı noktaları).
-  - `SelectionInspector.tsx` (seçili kutu başlık/açıklama/tip/silme ve seçili bağlantı etiketi/animasyon/silme).
-  - `Delete` / `Backspace` ile silme ve `TopBar.tsx`'te **Interrupt (Düzenle) → Kaydet ve Devam Et / İptal / Hizala / Geri Al**.
+- [x] **draw.io Tarzı Görsel Düzenleme (Sadece Interrupt Modunda + Kilit Sahibine Aktif):**
+  - `ShapePalette.tsx`, `CustomNodes.tsx` (sade düğümler — isim rozeti yok; çift tıkla yerinde metin düzenleme), `SelectionInspector.tsx`, `Delete`/`Backspace` silme.
+- [x] **Oda Girişi, Canlı WebSocket & LiveKit Ses Odası (`JoinSessionModal.tsx`, `wsClient.ts`, `livekitClient.ts`, `useWhiteboardStore.ts`, `TopBar.tsx`):**
+  - Yeni Oda Oluştur (`POST /api/sessions`), Oda Koduyla Katıl (`?room=WB-XXXX` davet linki kopyalama), 6698 KVKK onay kutusu.
+  - 25 sn `ping/pong` heartbeat, canlı `state_sync` / `transcript_added` / `graph_patch` / `session_paused` / `error` senkronizasyonu.
+  - Çoklu kullanıcı Interrupt kilidi (*"X Düzenliyor"* durumu) ve `livekit-client` v2 ses odası bağlantısı.
+- [x] **Ses Yakalama Optimizasyonu (`audioCapture.ts`):**
+  - Groq ücretsiz planı (`20 istek/dk`) için **4.5 saniyelik bağımsız tam WebM başlıklı** klipler + **Web Audio VAD sessizlik filtresi** (sessizlikte 0 istek).
 - [x] **Sağ Panel Sadeleştirme & Dışa Aktarma (`App.tsx`, `ExportPanel.tsx`, `exportHelpers.ts`):**
-  - JSON sekmesi ve Mermaid kod önizlemesi kaldırıldı; sağ panel yalnızca **Transkript** ve **Dışa Aktar** sekmelerinden oluşuyor.
-  - 4 dışa aktarma seçeneği çalışıyor: **Tuvali PNG İndir**, **Mermaid Diyagramını PNG İndir** (taint hatası düzeltildi), **JSON İndir**, **Mermaid (.mmd) İndir**.
-- [x] **Veri Sözleşmesi & Servis İskeletleri:** `types/graph.ts`, `types/ws.ts`, `patchApplier.ts`, `useWhiteboardStore.ts`, `wsClient.ts`, `audioCapture.ts`, `api.ts` Backend ile tek JSON sözleşmesinde hizalandı (`npm run build` **0 hata**).
+  - Yalnızca **Transkript** ve **Dışa Aktar** sekmeleri; 4 dışa aktarma (**Tuval PNG**, **Mermaid PNG** [taint hatası çözüldü], **JSON**, **Mermaid `.mmd`**).
+- [x] **Canlı Deploy & Doğrulama:** `https://grup6.solveline.com.tr` HTTPS üzerinden sıfır JS hatasıyla çalışıyor (`npm run build` 0 hata).
 
 ---
 
-## 2. Kalan İşler (Tolga Eylem Listesi)
+## 2. Bilinen Sorunlar ve Gözlemler
 
-### Yüksek Öncelik (Çoklu Cihaz Canlı Çalışma İçin Zorunlu)
-- [ ] **1. Oda Oluştur / Odaya Katıl Giriş Ekranı (`JoinSessionModal.tsx`) + KVKK Onayı:**
-  - Açılışta kullanıcıdan **Ad** + **Oda Kodu (`WB-XXXX`)** veya **"Yeni Oda Oluştur"** (`POST /api/sessions`) iste.
-  - URL query desteği ekle (`?room=WB-4821` linkiyle gelen kullanıcı oda kodunu otomatik doldursun).
-  - Şartname Madde 7 gereği *"Sesin yalnızca anlık işlendiğini ve saklanmadığını"* belirten **KVKK Mikrofon Onay Kutusu** koy.
-- [ ] **2. Canlı WebSocket Bağlantısını Store ve UI'a Bağlama:**
-  - `wsClient.ts` bağlantısını oda seçildiğinde otomatik başlat (`useWhiteboardStore` veya `App.tsx`).
-  - Sunucudan gelen event'leri store'a işle:
-    - `state_sync` → tuval, versiyon, mod, katılımcılar ve transkriptleri güncelle.
-    - `transcript_added` → sağdaki `TranscriptPanel`'e ekle.
-    - `graph_patch` → `applyIncomingPatch` ile tuvali titremeden büyüt.
-    - `session_paused` → üst çubukta kilit sahibini göster; kilit başka kullanıcıdaysa kendi Interrupt butonunu pasif yap.
-    - `error` → ekranda temiz toast/uyarı göster (ör. `LOCK_CONFLICT`).
-  - İstemciden giden aksiyonları bağla:
-    - `TopBar`: **Interrupt** → `interrupt_start`, **Kaydet ve Devam Et** → `interrupt_resume(graph, base_version)`, **İptal** → `interrupt_cancel`, **Geri Al** → `undo_request`.
-    - `TopBar`: **Mikrofon Aç** → yakalanan `audio_chunk`'ları `wsClient.send(...)` ile gönder.
-    - `TranscriptPanel`: metin kutusundan gönderilen cümleyi `wsClient.send({ type: 'transcript_input', text })` ile gönder.
-- [ ] **3. LiveKit Ses Odası Entegrasyonu (`livekit-client`):**
-  - `npm install livekit-client` ekle.
-  - Odaya katılınca Özge'nin `POST /api/livekit/token` ucundan token alıp `wss://grup6.solveline.com.tr/livekit` ses odasına bağlan (farklı cihazlar birbirini duyabilsin).
-  - Sahnede yan yana test için **Bas-Konuş (Push-to-Talk)** / **Sürekli Dinleme** anahtarı ekle.
+1. **Ad Soyad Placeholder'ı:** `JoinSessionModal.tsx` içinde şu an `"Örn: Tolga"` yazıyor; bunun yerine genel `"Ad Soyad"` yazmalı.
+2. **Özel Oda Kodu Belirleme Eksik:** "Yeni Oda Oluştur" ekranında kullanıcı kendi özel oda kodunu yazamıyor (yalnızca backend'in rastgele ürettiği `WB-XXXX` geliyor).
+3. **Katılımcı Listesi Görünürlüğü Zayıf:** `TopBar`'da yalnızca kişi sayısı (`👥 2`) görünüyor, isimler sadece hover tooltip'inde kalıyor. Çok cihazlı iş birliğini net göstermek için katılımcı isimleri/avatarları görünür olmalı.
+4. **Diyagramda Ham Cümle & Tek Tip (`process`) Görünmesi (Frontend Hatası Değil):** Şu an sunucuda `USE_MOCK_AI=true` çalıştığı için mock servis söylenen her cümleyi özetlemeden `process` olarak ekliyor. Nihan & Naima'nın gerçek Claude `delta_service`'i devreye girince otomatik çözülecek.
+5. **Üst Çubuktaki `v1, v2, v3` Göstergesi:** Bu düğüm sayısı değil, çakışma önleme ve Undo için **graf sürüm numarasıdır**; kafa karışıklığı yaratmaması için açıklayıcı tooltip (`"Graf sürümü (senkronizasyon & geri alma)"`) veya daha sade bir etiket verilebilir.
+6. **Küçük Kozmetik Notlar:** `favicon.ico` 404 uyarısı ve kullanılmayan eski `JsonEditorPanel.tsx` + CodeMirror paketleri bundle'da duruyor.
 
-### Orta Öncelik (Demo Etkisi & Jüri Puanı)
-- [ ] **4. Tarayıcı Web Speech API (`tr-TR`) Yedek (Fallback) Modu:**
-  - `audioCapture.ts` içine tek tıkla açılabilen `webkitSpeechRecognition` (`lang = 'tr-TR'`) fallback'i ekle; STT API kesilirse metni doğrudan `transcript_input` olarak göndersin.
-- [ ] **5. Toplantı Özeti, Eylem Maddeleri & Solveline SMS Modalı (`SummaryExportModal.tsx`):**
+---
+
+## 3. Kalan İşler (Neler Yapılmalı — Öncelik Sırasıyla)
+
+### Yüksek Öncelik
+- [ ] **1. `JoinSessionModal.tsx` İyileştirmeleri:**
+  - İsim alanının etiketini ve placeholder'ını **"Ad Soyad"** yap (`"Örn: Tolga"` kaldır).
+  - "Yeni Oda Oluştur" sekmesine opsiyonel **"Özel Oda Kodu (boş bırakılırsa rastgele üretilir)"** input'u ekle ve `POST /api/sessions` gövdesinde `room_code` olarak gönder (Backend ile eşzamanlı).
+- [ ] **2. Katılımcılar Paneli / Dropdown (`TopBar.tsx`):**
+  - Üst çubuktaki `👥 N` butonunu tıklanabilir yap → açılan şık popover/listede odadaki tüm kişileri (`Ad Soyad`, renkli nokta, `(Sen)` etiketi ve o an düzenleyen kişi rozeti) göster.
+- [ ] **3. Toplantı Özeti, Eylem Maddeleri & Solveline SMS Modalı (`SummaryExportModal.tsx`):**
   - `ExportPanel` veya `TopBar`'a **"Toplantıyı Bitir & Özetle"** butonu ekle (`POST /api/sessions/{id}/summary`).
-  - Dönen `summary_md` ve `action_items` listesini şık bir modalda göster, Markdown olarak indirme ve **Solveline SMS ile Paylaş** butonu koy.
-- [ ] **6. Bağlantı Durumu & Katılımcı Listesi Göstergesi:**
-  - `TopBar`'da bağlı katılımcı sayısı/isimleri (ör. `Tolga, Özge, Naima`) ve WebSocket `Bağlı / Yeniden Bağlanıyor` göstergesi.
-- [ ] **7. Kullanılmayan Dosya Temizliği:**
-  - JSON sekmesi kaldırıldığı için artık kullanılmayan `JsonEditorPanel.tsx` ve CodeMirror paketleri isteğe bağlı temizlenebilir (bundle boyutunu küçültür).
+  - Dönen `summary_md` ve `action_items` listesini modalda göster, Markdown indir ve **Solveline SMS ile Paylaş** butonu koy.
+- [ ] **4. Simultane AI Durumu Göstergesi ("AI Analiz Ediyor..."):**
+  - Backend'den tercüman tarzı tamponlu AI güncellemesi geldiğinde kullanıcıya tuval üzerinde küçük bir *"Konuşma analiz ediliyor..."* durum göstergesi sun.
+
+### Orta Öncelik
+- [ ] **5. Bas-Konuş (Push-to-Talk) & Web Speech API (`tr-TR`) Yedek Modu:**
+  - Aynı masada/sahnede yan yana demo yaparken yankıyı önlemek için Bas-Konuş seçeneği + STT API kesintisi için tek tıkla tarayıcı `webkitSpeechRecognition` yedek anahtarı.
+- [ ] **6. Temizlik:** `favicon.ico` ekle, kullanılmayan `JsonEditorPanel.tsx` ve `@uiw/react-codemirror` bağımlılıklarını temizle (build süresini ve bundle boyutunu düşürür).
+
+### Final, Sunum & Kaptan Görevleri (Son 4–5 Saat)
+- [ ] **7. Çoklu Cihaz Canlı Testi:** `USE_MOCK_AI=false` sonrası 2–3 farklı laptop/telefondan `https://grup6.solveline.com.tr` üzerinde canlı ses + gerçek Claude şema + Interrupt kilit + PNG/Mermaid/JSON dışa aktarma akışını doğrula.
+- [ ] **8. Rapor ve Sunum Düzeltmeleri (`05_Whiteboard-Live_Sunum.pptx` & Rapor):**
+  - Tüm `48 saat` ifadelerini **`36 saat`** yap (Slayt 1, Slayt 11).
+  - Slayt 10 ekip görev dağılımını gerçek ekibe (Tolga [Kaptan], Özge, Naima, Nihan) göre güncelle.
+  - Şartname Madde 6 gereği yapılmayacak **"görüntülü konuşma"** ve **"zihin haritası"** vaatlerini çıkar.
+  - **Problem Tanımına Uygunluk (20 Puan) & Toplumsal Etki (10 Puan):** `%90+` veri trafiği/bant genişliği tasarrufu (`<5 KB` JSON delta) + **Afet/Kriz Koordinasyon Akışı** senaryosu + **6698 Sayılı KVKK** (ham ses saklanmaz, açık rıza, silme hakkı) + birincil kaynakça (Microsoft Work Trend Index 2023 & Buffer 2024) ekle.
+- [ ] **9. Kök `README.md` Birleştirme (10 Puan):** Proje özeti, sistem mimarisi (Mermaid diyagramı), canlı ekran görüntüleri, kurulum adımları, test sonuçları ve benchmark metrikleriyle doldur.
+- [ ] **10. Kod Dondurma, Sahne Provası & Yedek Video:**
+  - Sunumdan en az 4 saat önce **Kod Dondurma (Feature Freeze)** uygula.
+  - 2 sahne senaryosunu prova et: (1) **E-Ticaret Ödeme Akışı**, (2) **Afet/Kriz Koordinasyon Akışı** (canlı konuşma + sesli düzenleme + Interrupt draw.io düzenleme + özet/SMS/PNG dışa aktarma).
+  - Sahne interneti/gürültü riskine karşı 2 dakikalık temiz **yedek demo videosu** kaydet.
