@@ -33,6 +33,7 @@ export function TopBar() {
   const undo = useWhiteboardStore((s) => s.undo);
   const leaveRoom = useWhiteboardStore((s) => s.leaveRoom);
   const sendAudioChunk = useWhiteboardStore((s) => s.sendAudioChunk);
+  const sendTranscriptText = useWhiteboardStore((s) => s.sendTranscriptText);
   const setLiveKitMic = useWhiteboardStore((s) => s.setLiveKitMic);
 
   const [isRecording, setIsRecording] = useState(false);
@@ -54,6 +55,9 @@ export function TopBar() {
 
     micRef.current = new MicrophoneCapture();
     await micRef.current.start({
+      onTranscript: (text) => {
+        sendTranscriptText(text);
+      },
       onAudioChunk: (b64, mime, seq) => {
         sendAudioChunk(b64, mime, seq);
       },

@@ -8,6 +8,24 @@ Doğrulanmış modeller (Groq Docs):
 from app.ai_engine.stt.base import BaseSTTProvider, extension_from_mime
 
 
+DEFAULT_TURKISH_PROMPT = (
+    "Türkçe iş akışı, sistem mimarisi, yazılım geliştirme, kullanıcı girişi, "
+    "sepet, ödeme, karar adımı, onay, veritabanı, afet koordinasyonu."
+)
+
+HALLUCINATION_PHRASES = frozenset({
+    "altyazı",
+    "altyazı m.k.",
+    "izlediğiniz için teşekkürler",
+    "izlediğiniz için teşekkür ederim",
+    "abone olmayı unutmayın",
+    "teşekkürler",
+    "teşekkür ederim",
+    "thank you",
+    "thanks for watching",
+})
+
+
 class GroqWhisperSTTProvider(BaseSTTProvider):
     provider_name = "groq_whisper"
 
@@ -15,7 +33,7 @@ class GroqWhisperSTTProvider(BaseSTTProvider):
         self,
         api_key: str,
         model: str = "whisper-large-v3-turbo",
-        prompt: str | None = None,
+        prompt: str | None = DEFAULT_TURKISH_PROMPT,
     ) -> None:
         if not api_key:
             raise ValueError("GROQ_API_KEY tanımlı değil (.env dosyasını kontrol edin).")
@@ -52,7 +70,11 @@ class GroqWhisperSTTProvider(BaseSTTProvider):
             kwargs["prompt"] = self._prompt
 
         result = await self._client.audio.transcriptions.create(**kwargs)
-        return (result.text or "").strip()
+        cleaned = (result.text or "").strip()
+        normalized = cleaned.lower().strip(".!?, ")
+        if not normalized or normalized in HALLUCINATION_PHRASES or "altyazı" in normalized:
+            return ""
+        return cleaned
 
     async def close(self) -> None:
         await self._client.close()

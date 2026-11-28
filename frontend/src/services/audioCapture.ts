@@ -1,15 +1,56 @@
-// Tarayıcı mikrofonundan bağımsız, geçerli WebM başlıklı ses klipleri yakalar.
-// - Groq ücretsiz planı (20 istek/dk) için 4.5 sn pencere + sessizlik filtresi (VAD) kullanır.
-// - Konuşma yoksa sunucuya / Groq'a hiç istek atmaz.
+// İki katmanlı Türkçe STT ses yakalama:
+// 1. Birincil (Chrome / Edge): Tarayıcı Web Speech API (`tr-TR`) -> Cümle bazlı, sıfır kesilme, sıfır halüsinasyon, sıfır rate-limit.
+// 2. Yedek (Firefox / Safari): Bağımsız 4.5 sn WebM klipleri + Web Audio VAD -> Backend Groq Whisper STT.
 
 export interface AudioCaptureCallbacks {
   onAudioChunk: (audioBase64: string, mimeType: string, seq: number) => void;
+  onTranscript?: (text: string) => void;
   onError?: (message: string) => void;
 }
 
-const SILENCE_RMS_THRESHOLD = 0.015;
+const SILENCE_RMS_THRESHOLD = 0.028;
+
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  0: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionErrorEventLike {
+  error: string;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionCtor;
+    webkitSpeechRecognition?: SpeechRecognitionCtor;
+  };
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
 
 export class MicrophoneCapture {
+  private recognition: SpeechRecognitionLike | null = null;
   private stream: MediaStream | null = null;
   private audioCtx: AudioContext | null = null;
   private analyser: AnalyserNode | null = null;
@@ -22,6 +63,56 @@ export class MicrophoneCapture {
   private mimeType = 'audio/webm';
 
   async start(callbacks: AudioCaptureCallbacks, windowMs = 4500) {
+    const SpeechRec = getSpeechRecognitionCtor();
+
+    // 1. Chrome/Edge üzerinde Web Speech API (tr-TR) varsa birincil olarak kullan
+    if (SpeechRec && callbacks.onTranscript) {
+      this.running = true;
+      const rec = new SpeechRec();
+      rec.lang = 'tr-TR';
+      rec.continuous = true;
+      rec.interimResults = false;
+
+      rec.onresult = (event) => {
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          const res = event.results[i];
+          if (res.isFinal) {
+            const text = res[0]?.transcript?.trim();
+            if (text && text.length >= 2) {
+              callbacks.onTranscript?.(text);
+            }
+          }
+        }
+      };
+
+      rec.onerror = (event) => {
+        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+          this.running = false;
+          callbacks.onError?.('Mikrofon izni reddedildi. Tarayıcı ayarlarından izin verin.');
+        }
+      };
+
+      rec.onend = () => {
+        // Chrome belirli sessizlikten sonra durdurur; kullanıcı kapatmadıysa otomatik devam et
+        if (this.running) {
+          try {
+            rec.start();
+          } catch {
+            // Yeniden başlatma yarışını yoksay
+          }
+        }
+      };
+
+      this.recognition = rec;
+      try {
+        rec.start();
+        return;
+      } catch {
+        this.recognition = null;
+      }
+    }
+
+    // 2. Yedek: MediaRecorder (4.5 sn bağımsız WebM + VAD) -> Backend Groq Whisper
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -35,7 +126,6 @@ export class MicrophoneCapture {
         ? 'audio/webm;codecs=opus'
         : 'audio/webm';
 
-      // Sessizlik filtresi (VAD) için Web Audio Analyser kur
       this.audioCtx = new AudioContext();
       const source = this.audioCtx.createMediaStreamSource(this.stream);
       this.analyser = this.audioCtx.createAnalyser();
@@ -108,6 +198,14 @@ export class MicrophoneCapture {
 
   stop() {
     this.running = false;
+    if (this.recognition) {
+      try {
+        this.recognition.stop();
+      } catch {
+        // ignore
+      }
+      this.recognition = null;
+    }
     if (this.cycleTimer) {
       window.clearTimeout(this.cycleTimer);
       this.cycleTimer = null;
