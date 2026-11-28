@@ -1,0 +1,19 @@
+# --- Çekirdek Backend ---
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.9.0
+pydantic-settings>=2.6.0
+httpx>=0.27.0
+python-dotenv>=1.0.1
+
+# --- STT Sağlayıcıları (İhtiyaca göre kurun) ---
+# Varsayılan Whisper API (Groq - çok hızlı, GPU gerektirmez):
+groq>=0.11.0
+
+# Alternatif STT sağlayıcıları (kullanacağınız satırın yorumunu kaldırın):
+# openai>=1.50.0
+# faster-whisper>=1.1.0
+# deepgram-sdk>=3.7.0
+
+# --- LLM (AI Ekibi - Nihan) ---
+# google-genai>=1.0.0
