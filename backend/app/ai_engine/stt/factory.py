@@ -5,10 +5,23 @@ from app.config import Settings
 
 
 def create_stt_provider(settings: Settings) -> BaseSTTProvider:
-    if settings.use_mock_ai or settings.stt_provider == "mock":
+    if settings.stt_provider == "mock":
         from app.ai_engine.mock_ai import MockSTTProvider
 
         return MockSTTProvider()
+
+    # USE_MOCK_AI=true iken API anahtarı boşsa MockSTT'ye düş;
+    # ancak gerçek STT anahtarı (örn. GROQ_API_KEY) tanımlıysa gerçek STT çalışsın!
+    if settings.use_mock_ai:
+        has_key = (
+            (settings.stt_provider == "groq_whisper" and bool(settings.groq_api_key))
+            or (settings.stt_provider == "openai_stt" and bool(settings.openai_api_key))
+            or (settings.stt_provider == "deepgram" and bool(settings.deepgram_api_key))
+        )
+        if not has_key:
+            from app.ai_engine.mock_ai import MockSTTProvider
+
+            return MockSTTProvider()
 
     if settings.stt_provider == "groq_whisper":
         from app.ai_engine.stt.groq_whisper import GroqWhisperSTTProvider
