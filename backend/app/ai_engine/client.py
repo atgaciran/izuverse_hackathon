@@ -367,7 +367,6 @@ class ClaudeClient:
         request_kwargs: dict[str, Any] = {
             "model": model,
             "max_tokens": max_tokens,
-            "temperature": temperature,
             "system": system_prompt,
             "messages": [{"role": "user", "content": user_prompt}],
             "tools": [
@@ -380,6 +379,9 @@ class ClaudeClient:
             "tool_choice": {"type": "tool", "name": tool_name},
             "timeout": timeout_seconds,
         }
+        # Claude 5.x modelleri `temperature` parametresini deprecated sayıp HTTP 400 döner.
+        if not model.startswith(("claude-haiku-5", "claude-sonnet-5", "claude-opus-5")):
+            request_kwargs["temperature"] = temperature
 
         last_exc: Optional[BaseException] = None
 
