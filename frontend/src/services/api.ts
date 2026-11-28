@@ -12,14 +12,29 @@ export interface LiveKitTokenResult {
   room_code: string;
 }
 
-export async function createSession(title = 'Canlı Oturum'): Promise<CreateSessionResult> {
+export async function createSession(
+  title = 'Canlı Oturum',
+  roomCode?: string
+): Promise<CreateSessionResult> {
+  const payload: { title: string; room_code?: string } = { title };
+  if (roomCode && roomCode.trim()) {
+    payload.room_code = roomCode.trim().toUpperCase();
+  }
+
   const res = await fetch(`${API_URL}/api/sessions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title }),
+    body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    throw new Error('Oturum oluşturulamadı');
+    let detail = 'Oturum oluşturulamadı';
+    try {
+      const errJson = await res.json();
+      if (errJson?.detail) detail = String(errJson.detail);
+    } catch {
+      // ignore json parse error
+    }
+    throw new Error(detail);
   }
   return res.json();
 }

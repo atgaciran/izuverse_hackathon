@@ -88,6 +88,7 @@ export function fromReactFlow(nodes: Node[], edges: Edge[]): { nodes: GraphNode[
 
 let wsClientInstance: WhiteboardWsClient | null = null;
 let livekitClientInstance: LiveKitAudioClient | null = null;
+let aiIndicatorTimer: number | null = null;
 
 interface WhiteboardStore {
   joined: boolean;
@@ -100,6 +101,7 @@ interface WhiteboardStore {
   participants: Participant[];
   wsStatus: WsConnectionStatus;
   livekitStatus: LiveKitStatus;
+  aiProcessing: boolean;
   lastError: string | null;
 
   rfNodes: Node[];
@@ -160,6 +162,7 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
   participants: [],
   wsStatus: 'disconnected',
   livekitStatus: 'disconnected',
+  aiProcessing: false,
   lastError: null,
 
   rfNodes: [],
@@ -235,6 +238,7 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
   handleServerEvent: (event) => {
     switch (event.type) {
       case 'state_sync':
+        set({ aiProcessing: false });
         get().syncFromServer(event.graph, event.participants, event.transcripts);
         break;
       case 'transcript_added':
@@ -245,18 +249,27 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
           text: event.text,
           timestamp: event.timestamp,
         });
+        if (get().mode === 'LIVE') {
+          set({ aiProcessing: true });
+          if (aiIndicatorTimer) window.clearTimeout(aiIndicatorTimer);
+          aiIndicatorTimer = window.setTimeout(() => set({ aiProcessing: false }), 7000);
+        }
         break;
       case 'graph_patch':
+        if (aiIndicatorTimer) window.clearTimeout(aiIndicatorTimer);
+        set({ aiProcessing: false });
         get().applyIncomingPatch(event.operations, event.version);
         break;
       case 'session_paused':
+        if (aiIndicatorTimer) window.clearTimeout(aiIndicatorTimer);
         set({
+          aiProcessing: false,
           mode: 'PAUSED_EDITING',
           lockOwner: event.lock_owner,
         });
         break;
       case 'error':
-        set({ lastError: `${event.code}: ${event.message}` });
+        set({ aiProcessing: false, lastError: `${event.code}: ${event.message}` });
         break;
     }
   },

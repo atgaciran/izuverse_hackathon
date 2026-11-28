@@ -15,7 +15,8 @@ interface JoinSessionModalProps {
 export function JoinSessionModal({ initialRoomCode = '', onJoined }: JoinSessionModalProps) {
   const [userName, setUserName] = useState('');
   const [roomCode, setRoomCode] = useState(initialRoomCode);
-  const [roomTitle, setRoomTitle] = useState('Canlı Beyin Fırtınası');
+  const [customRoomCode, setCustomRoomCode] = useState('');
+  const [roomTitle, setRoomTitle] = useState('');
   const [mode, setMode] = useState<'join' | 'create'>(initialRoomCode ? 'join' : 'create');
   const [kvkkAccepted, setKvkkAccepted] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -25,7 +26,7 @@ export function JoinSessionModal({ initialRoomCode = '', onJoined }: JoinSession
     e.preventDefault();
     const cleanName = userName.trim();
     if (!cleanName) {
-      setError('Lütfen adınızı girin.');
+      setError('Lütfen ad ve soyadınızı girin.');
       return;
     }
     if (!kvkkAccepted) {
@@ -40,7 +41,10 @@ export function JoinSessionModal({ initialRoomCode = '', onJoined }: JoinSession
       const userId = `u_${Math.random().toString(36).slice(2, 10)}`;
 
       if (mode === 'create') {
-        const created = await createSession(roomTitle.trim() || 'Canlı Oturum');
+        const created = await createSession(
+          roomTitle.trim() || 'Canlı Oturum',
+          customRoomCode.trim() || undefined
+        );
         onJoined({
           sessionId: created.session_id,
           roomCode: created.room_code,
@@ -114,32 +118,61 @@ export function JoinSessionModal({ initialRoomCode = '', onJoined }: JoinSession
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Adınız</label>
+            <label htmlFor="wb-username" className="mb-1 block text-xs font-medium text-slate-700">
+              Ad Soyad
+            </label>
             <input
+              id="wb-username"
+              name="userName"
               value={userName}
               onChange={(e) => setUserName(e.target.value)}
-              placeholder="Örn: Tolga"
+              placeholder="Ad Soyad"
               autoFocus
               className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none"
             />
           </div>
 
           {mode === 'create' ? (
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">
-                Oturum Başlığı
-              </label>
-              <input
-                value={roomTitle}
-                onChange={(e) => setRoomTitle(e.target.value)}
-                placeholder="Örn: E-Ticaret Ödeme Akışı"
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none"
-              />
-            </div>
+            <>
+              <div>
+                <label htmlFor="wb-title" className="mb-1 block text-xs font-medium text-slate-700">
+                  Oturum Başlığı
+                </label>
+                <input
+                  id="wb-title"
+                  name="roomTitle"
+                  value={roomTitle}
+                  onChange={(e) => setRoomTitle(e.target.value)}
+                  placeholder="Oturum Başlığı (opsiyonel)"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="wb-custom-code"
+                  className="mb-1 block text-xs font-medium text-slate-700"
+                >
+                  Özel Oda Kodu <span className="font-normal text-slate-400">(opsiyonel)</span>
+                </label>
+                <input
+                  id="wb-custom-code"
+                  name="customRoomCode"
+                  value={customRoomCode}
+                  onChange={(e) => setCustomRoomCode(e.target.value.toUpperCase())}
+                  placeholder="Boş bırakılırsa rastgele üretilir (WB-XXXX)"
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm uppercase text-slate-900 placeholder:font-sans placeholder:normal-case placeholder:text-slate-400 focus:border-sky-500 focus:outline-none"
+                />
+              </div>
+            </>
           ) : (
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Oda Kodu</label>
+              <label htmlFor="wb-room-code" className="mb-1 block text-xs font-medium text-slate-700">
+                Oda Kodu
+              </label>
               <input
+                id="wb-room-code"
+                name="roomCode"
                 value={roomCode}
                 onChange={(e) => setRoomCode(e.target.value.toUpperCase())}
                 placeholder="Örn: WB-4821"

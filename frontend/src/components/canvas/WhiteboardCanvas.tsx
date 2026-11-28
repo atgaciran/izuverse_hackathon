@@ -18,6 +18,7 @@ function WhiteboardCanvasInner({ canvasRef }: WhiteboardCanvasProps) {
   const mode = useWhiteboardStore((s) => s.mode);
   const lockOwner = useWhiteboardStore((s) => s.lockOwner);
   const currentUser = useWhiteboardStore((s) => s.currentUser);
+  const aiProcessing = useWhiteboardStore((s) => s.aiProcessing);
   const rfNodes = useWhiteboardStore((s) => s.rfNodes);
   const rfEdges = useWhiteboardStore((s) => s.rfEdges);
   const onNodesChange = useWhiteboardStore((s) => s.onNodesChange);
@@ -50,6 +51,13 @@ function WhiteboardCanvasInner({ canvasRef }: WhiteboardCanvasProps) {
 
   return (
     <div ref={canvasRef} className="relative h-full w-full bg-slate-50">
+      {aiProcessing && mode === 'LIVE' && (
+        <div className="pointer-events-none absolute left-1/2 top-3 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-sky-200 bg-white/95 px-3.5 py-1.5 text-xs font-medium text-sky-700 shadow-sm backdrop-blur">
+          <span className="h-2 w-2 animate-ping rounded-full bg-sky-500" />
+          AI konuşmayı analiz edip şemaya çeviriyor...
+        </div>
+      )}
+
       <ReactFlow
         nodes={rfNodes}
         edges={rfEdges}

@@ -41,21 +41,20 @@
 ## 3. Kalan İşler (Neler Yapılmalı — Öncelik Sırasıyla)
 
 ### Yüksek Öncelik
-- [ ] **1. `JoinSessionModal.tsx` İyileştirmeleri:**
-  - İsim alanının etiketini ve placeholder'ını **"Ad Soyad"** yap (`"Örn: Tolga"` kaldır).
-  - "Yeni Oda Oluştur" sekmesine opsiyonel **"Özel Oda Kodu (boş bırakılırsa rastgele üretilir)"** input'u ekle ve `POST /api/sessions` gövdesinde `room_code` olarak gönder (Backend ile eşzamanlı).
-- [ ] **2. Katılımcılar Paneli / Dropdown (`TopBar.tsx`):**
-  - Üst çubuktaki `👥 N` butonunu tıklanabilir yap → açılan şık popover/listede odadaki tüm kişileri (`Ad Soyad`, renkli nokta, `(Sen)` etiketi ve o an düzenleyen kişi rozeti) göster.
-- [ ] **3. Toplantı Özeti, Eylem Maddeleri & Solveline SMS Modalı (`SummaryExportModal.tsx`):**
-  - `ExportPanel` veya `TopBar`'a **"Toplantıyı Bitir & Özetle"** butonu ekle (`POST /api/sessions/{id}/summary`).
-  - Dönen `summary_md` ve `action_items` listesini modalda göster, Markdown indir ve **Solveline SMS ile Paylaş** butonu koy.
-- [ ] **4. Simultane AI Durumu Göstergesi ("AI Analiz Ediyor..."):**
-  - Backend'den tercüman tarzı tamponlu AI güncellemesi geldiğinde kullanıcıya tuval üzerinde küçük bir *"Konuşma analiz ediliyor..."* durum göstergesi sun.
+- [x] **1. `JoinSessionModal.tsx` İyileştirmeleri:**
+  - İsim alanının etiketi ve placeholder'ı **"Ad Soyad"** yapıldı.
+  - "Yeni Oda Oluştur" sekmesine opsiyonel **"Özel Oda Kodu"** alanı eklendi ve `POST /api/sessions` gövdesinde `room_code` olarak gönderildi (`409 Conflict` hata gösterimi dahil).
+- [x] **2. Katılımcılar Paneli / Dropdown (`TopBar.tsx`):**
+  - Üst çubuktaki `👥 N Kişi` butonu tıklanabilir popover listesine çevrildi (`Ad Soyad`, renkli nokta, `(Sen)` ve `Düzenliyor` rozeti).
+- [x] **3. Toplantı Özeti & Eylem Maddeleri Modalı (`SummaryExportModal.tsx`):**
+  - `TopBar`'a **Özet** butonu eklendi (`POST /api/sessions/{id}/summary`), dönen `summary_md` ve `action_items` listesi modalda gösteriliyor + Kopyala / Markdown indir çalışıyor *(Solveline SMS butonu backend SMS endpoint'i gelince bağlanacak)*.
+- [x] **4. Simultane AI Durumu Göstergesi ("AI konuşmayı analiz edip şemaya çeviriyor..."):**
+  - `useWhiteboardStore` + `WhiteboardCanvas` üzerinde canlı `aiProcessing` göstergesi eklendi.
 
 ### Orta Öncelik
 - [ ] **5. Bas-Konuş (Push-to-Talk) & Web Speech API (`tr-TR`) Yedek Modu:**
   - Aynı masada/sahnede yan yana demo yaparken yankıyı önlemek için Bas-Konuş seçeneği + STT API kesintisi için tek tıkla tarayıcı `webkitSpeechRecognition` yedek anahtarı.
-- [ ] **6. Temizlik:** `favicon.ico` ekle, kullanılmayan `JsonEditorPanel.tsx` ve `@uiw/react-codemirror` bağımlılıklarını temizle (build süresini ve bundle boyutunu düşürür).
+- [x] **6. Temizlik:** Inline SVG favicon eklendi (`favicon.ico` 404 giderildi), kullanılmayan `JsonEditorPanel.tsx` silindi.
 
 ### Final, Sunum & Kaptan Görevleri (Son 4–5 Saat)
 - [ ] **7. Çoklu Cihaz Canlı Testi:** `USE_MOCK_AI=false` sonrası 2–3 farklı laptop/telefondan `https://grup6.solveline.com.tr` üzerinde canlı ses + gerçek Claude şema + Interrupt kilit + PNG/Mermaid/JSON dışa aktarma akışını doğrula.

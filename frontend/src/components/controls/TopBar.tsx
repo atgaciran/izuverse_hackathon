@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   FiCopy,
+  FiFileText,
   FiGrid,
   FiHeadphones,
   FiLogOut,
@@ -13,6 +14,7 @@ import {
 } from 'react-icons/fi';
 import { useWhiteboardStore } from '../../store/useWhiteboardStore';
 import { MicrophoneCapture } from '../../services/audioCapture';
+import { SummaryExportModal } from '../panels/SummaryExportModal';
 
 export function TopBar() {
   const roomCode = useWhiteboardStore((s) => s.roomCode);
@@ -35,6 +37,8 @@ export function TopBar() {
 
   const [isRecording, setIsRecording] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [showParticipants, setShowParticipants] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
   const micRef = useRef<MicrophoneCapture | null>(null);
 
   const isMyLock = mode === 'PAUSED_EDITING' && lockOwner?.userId === currentUser.userId;
@@ -86,7 +90,12 @@ export function TopBar() {
           </button>
         )}
 
-        <span className="text-xs font-medium text-slate-500">v{version}</span>
+        <span
+          title={`Graf sürümü #${version} (senkronizasyon ve geri alma için her değişiklikte artar)`}
+          className="cursor-help text-xs font-medium text-slate-500"
+        >
+          v{version}
+        </span>
 
         <span
           className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
@@ -115,13 +124,53 @@ export function TopBar() {
           {livekitStatus === 'connected' ? 'Ses Odası' : 'Ses Kapalı'}
         </span>
 
-        <span
-          title={participants.map((p) => p.name).join(', ')}
-          className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-600"
-        >
-          <FiUsers className="h-3 w-3" />
-          {participants.length}
-        </span>
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShowParticipants((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+          >
+            <FiUsers className="h-3 w-3 text-sky-600" />
+            <span>{participants.length} Kişi</span>
+          </button>
+
+          {showParticipants && (
+            <div className="absolute left-0 top-full z-40 mt-2 w-60 rounded-xl border border-slate-200 bg-white p-2.5 shadow-lg">
+              <div className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Oturumdaki Katılımcılar ({participants.length})
+              </div>
+              <ul className="space-y-1">
+                {participants.map((p) => {
+                  const isMe = p.userId === currentUser.userId;
+                  const isEditing =
+                    mode === 'PAUSED_EDITING' && lockOwner?.userId === p.userId;
+                  return (
+                    <li
+                      key={p.userId}
+                      className="flex items-center justify-between rounded-lg px-2 py-1.5 text-xs hover:bg-slate-50"
+                    >
+                      <span className="inline-flex items-center gap-2 font-medium text-slate-800">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: p.color }}
+                        />
+                        {p.name}
+                        {isMe && (
+                          <span className="text-[10px] font-normal text-slate-400">(Sen)</span>
+                        )}
+                      </span>
+                      {isEditing && (
+                        <span className="rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
+                          Düzenliyor
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
 
         {mode === 'PAUSED_EDITING' && (
           <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">
@@ -197,6 +246,15 @@ export function TopBar() {
         </button>
 
         <button
+          onClick={() => setShowSummary(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-medium text-sky-700 hover:bg-sky-100"
+          title="Toplantı Özeti ve Eylem Maddeleri"
+        >
+          <FiFileText className="h-4 w-4" />
+          Özet
+        </button>
+
+        <button
           onClick={leaveRoom}
           className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-500 hover:bg-rose-50 hover:text-rose-600"
           title="Odadan Çık"
@@ -204,6 +262,8 @@ export function TopBar() {
           <FiLogOut className="h-4 w-4" />
         </button>
       </div>
+
+      <SummaryExportModal open={showSummary} onClose={() => setShowSummary(false)} />
     </header>
   );
 }
