@@ -1,0 +1,51 @@
+# ==========================================
+# Whiteboard-Live — Tek Merkezi .gitignore
+# ==========================================
+
+# Ortam değişkenleri ve gizli anahtarlar (KVKK / API Keys — ASLA GitHub'a yüklemeyin!)
+.env
+.env.*
+!.env.example
+!.env.deploy.example
+api.jpeg
+*.pem
+*.key
+livekit.yaml
+
+# Python / Backend / AI Engine
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.Python
+.venv/
+venv/
+env/
+ENV/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Node / Frontend
+node_modules/
+dist/
+dist-ssr/
+build/
+*.local
+.vite/
+
+# Logs
+*.log
+logs/
+
+# IDE & OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini

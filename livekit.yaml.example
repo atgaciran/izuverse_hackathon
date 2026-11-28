@@ -1,0 +1,15 @@
+# Sunucuda bunu livekit.yaml olarak kopyalayın: cp livekit.yaml.example livekit.yaml
+# ÖNEMLİ: keys bölümündeki gizli anahtarı değiştirin (livekit.yaml .gitignore içindedir).
+
+port: 7880
+log_level: info
+
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 60000
+  use_external_ip: true
+
+keys:
+  # Format: <LIVEKIT_API_KEY>: <LIVEKIT_API_SECRET> (en az 32 karakter önerilir)
+  devkey_grup6_degistir: secret_en_az_32_karakter_olmali_degistir_1234567890
