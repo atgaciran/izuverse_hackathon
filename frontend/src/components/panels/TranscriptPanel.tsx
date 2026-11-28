@@ -17,7 +17,7 @@ export function TranscriptPanel() {
   return (
     <div className="flex h-full flex-col p-3">
       <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-        Canlı Transkript (Kim Ne Dedi)
+        Canlı Transkript
       </div>
 
       <div className="flex-1 space-y-2 overflow-y-auto pr-1">
