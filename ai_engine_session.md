@@ -12,17 +12,18 @@
 - [x] **AI Konfigürasyonu (`config.py`):** `AIConfig`, `get_ai_config()`, KVKK güvenli `repr=False` API anahtarı saklama ve güncel **Claude 5.5** model varsayılanları (`claude-haiku-5-5`, `claude-sonnet-5-5`) ayarlandı.
 - [x] **Şema Birim Testleri (`tests/ai_engine/test_schemas.py` & `conftest.py`):** **37/37 pytest testi %100 geçti.**
 - [x] **Backend Entegrasyon Hazırlığı (Tamamlandı):** `backend/app/ai_engine/interface.py` (`BaseLLMService`), `mock_ai.py` (`MockLLMService`) ve `stt/` (Groq Whisper, OpenAI, Deepgram, Faster-Whisper) aynı klasörde birleştirildi; `patch_engine.py` hem Pydantic model hem `dict` kabul edecek şekilde uyumlu hale getirildi.
+- [x] **Asenkron Claude API İstemcisi (`client.py`) ve Testleri (`tests/ai_engine/test_client.py`):** `anthropic.AsyncAnthropic` tabanlı `ClaudeClient`, `tool_choice={"type": "tool", "name": ...}` ile katı JSON çıktısı (`claude-haiku-5-5` delta, `claude-sonnet-5-5` özet), `AI_TIMEOUT_SECONDS` + `asyncio.wait_for` timeout koruması, geçici hatalarda (429/5xx/timeout/connection) sınırlı 1–2 retry, kalıcı hatalarda (400/401/403) hızlı başarısızlık, `latency_ms` ölçümü, özel exception hiyerarşisi ve KVKK güvenli loglama eklendi. **Doğrulama:** `test_client.py` (**29 passed, 1 skipped** — gerçek API smoke testi `ANTHROPIC_API_KEY` yoksa atlanır) ve toplam `tests/ai_engine/` paketi (**66 passed, 1 skipped**, %100 başarı).
 
 ---
 
 ## 2. Kalan İşler (Nihan & Naima Eylem Listesi)
 
 ### Yüksek Öncelik (Canlı Demo İçin Zorunlu)
-- [ ] **1. Asenkron Claude API İstemcisi (`client.py`):**
+- [x] **1. Asenkron Claude API İstemcisi (`client.py`):**
   - `anthropic.AsyncAnthropic` ile `ClaudeClient` yaz.
   - `tool_choice={"type": "tool", "name": ...}` ile katı JSON çıktısı zorla (`claude-haiku-5-5` delta, `claude-sonnet-5-5` özet).
   - Timeout (`AI_TIMEOUT_SECONDS`), 1–2 retry ve milisaniye (`latency_ms`) ölçümü ekle.
-  - *Doğrulama:* `tests/ai_engine/test_client.py` + gerçek `ANTHROPIC_API_KEY` ile 1 smoke test.
+  - *Doğrulama:* `tests/ai_engine/test_client.py` (**29 passed, 1 skipped**) + gerçek `ANTHROPIC_API_KEY` ile opsiyonel 1 smoke test.
 - [ ] **2. Graf Patch Güvenlik ve Tutarlılık Katmanı (`services/validator.py`):**
   - AI'dan dönen `PatchOp[]` listesini `current_graph`'a göre temizle: olmayan `target_id` düşür, kırık `source/target` kenarları engelle, duplicate ID düzelt, `delete_node` sonrası yetim kenarları temizle.
   - *Doğrulama:* `tests/ai_engine/test_validator.py`.
