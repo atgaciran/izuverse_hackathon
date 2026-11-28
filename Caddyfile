@@ -1,0 +1,23 @@
+grup6.solveline.com.tr {
+    encode gzip zstd
+
+    # LiveKit WebSocket & Signaling (host ağındaki 7880 portuna yönlendirir)
+    handle_path /livekit/* {
+        reverse_proxy host.docker.internal:7880
+    }
+
+    # FastAPI REST API (Özge backend'i eklediğinde otomatik aktif olur)
+    handle /api/* {
+        reverse_proxy backend:8000
+    }
+
+    # FastAPI WebSocket (Oda senkronizasyonu & Interrupt)
+    handle /ws/* {
+        reverse_proxy backend:8000
+    }
+
+    # React Frontend (Vite + Nginx)
+    handle {
+        reverse_proxy frontend:80
+    }
+}

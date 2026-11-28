@@ -1,0 +1,64 @@
+services:
+  # 1. React + Vite Frontend (Nginx)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: https://grup6.solveline.com.tr
+        VITE_WS_URL: wss://grup6.solveline.com.tr
+        VITE_LIVEKIT_URL: wss://grup6.solveline.com.tr/livekit
+    restart: unless-stopped
+    networks:
+      - app_net
+
+  # 2. LiveKit WebRTC Ses Sunucusu (Resmi doküman gereği host network)
+  livekit:
+    image: livekit/livekit-server:latest
+    command: --config /etc/livekit.yaml
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+
+  # 3. Caddy Reverse Proxy (grup6.solveline.com.tr için otomatik HTTPS / Let's Encrypt)
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - frontend
+    networks:
+      - app_net
+
+  # 4. FastAPI Backend (Birleştirilmiş backend/ klasörü: API + AI Engine)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    expose:
+      - "8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - app_net
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  app_net:
+    driver: bridge
