@@ -18,17 +18,31 @@ __pycache__/
 *$py.class
 *.so
 *.egg-info/
+<<<<<<< HEAD
+dist/
+build/
+
+# Virtual Environments
+=======
 .Python
+>>>>>>> c3d175064264557fe050b1fdcaef89cf4ab53981
 .venv/
 venv/
 env/
 ENV/
+<<<<<<< HEAD
+
+# Testing & Caches
+=======
+>>>>>>> c3d175064264557fe050b1fdcaef89cf4ab53981
 .pytest_cache/
 .coverage
 htmlcov/
 .mypy_cache/
 .ruff_cache/
 
+<<<<<<< HEAD
+=======
 # Node / Frontend
 node_modules/
 dist/
@@ -37,15 +51,29 @@ build/
 *.local
 .vite/
 
+>>>>>>> c3d175064264557fe050b1fdcaef89cf4ab53981
 # Logs
 *.log
 logs/
 
+<<<<<<< HEAD
+# IDE & Editors
+=======
 # IDE & OS
+>>>>>>> c3d175064264557fe050b1fdcaef89cf4ab53981
 .vscode/
 .idea/
 *.swp
 *.swo
+<<<<<<< HEAD
+
+# OS Artifacts
 .DS_Store
 Thumbs.db
 desktop.ini
+
+=======
+.DS_Store
+Thumbs.db
+desktop.ini
+>>>>>>> c3d175064264557fe050b1fdcaef89cf4ab53981

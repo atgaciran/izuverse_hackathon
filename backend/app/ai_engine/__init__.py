@@ -1,3 +1,4 @@
+
 """AI Engine: STT (değiştirilebilir sağlayıcılar) ve LLM Graf Delta sözleşmesi."""
 
 from .interface import BaseLLMService, GraphDeltaResult, SummaryResult
