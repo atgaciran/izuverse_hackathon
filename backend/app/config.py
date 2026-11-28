@@ -1,0 +1,76 @@
+"""Uygulama yapılandırma ayarları (.env üzerinden yönetilir)."""
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Sunucu
+    app_env: str = "development"
+    host: str = "0.0.0.0"
+    port: int = 8000
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,https://grup6.solveline.com.tr"
+
+    # Mock / Geliştirme modu
+    use_mock_ai: bool = True
+
+    # STT Sağlayıcı Seçimi (son dakika kolay geçiş için)
+    stt_provider: Literal[
+        "groq_whisper",
+        "openai_stt",
+        "faster_whisper",
+        "deepgram",
+        "mock",
+    ] = "groq_whisper"
+    stt_language: str = "tr"
+
+    # Groq Whisper
+    groq_api_key: str = ""
+    groq_whisper_model: str = "whisper-large-v3-turbo"
+
+    # OpenAI STT
+    openai_api_key: str = ""
+    openai_stt_model: str = "gpt-transcribe"
+
+    # Faster-Whisper (Local)
+    faster_whisper_model: str = "small"
+    faster_whisper_device: str = "cpu"
+    faster_whisper_compute_type: str = "int8"
+
+    # Deepgram
+    deepgram_api_key: str = ""
+    deepgram_model: str = "nova-3"
+
+    # LLM (Nihan'ın modülü — Claude API birincil, Gemini opsiyonel yedek)
+    anthropic_api_key: str = ""
+    claude_delta_model: str = "claude-haiku-5-5"
+    claude_summary_model: str = "claude-sonnet-5-5"
+    ai_timeout_seconds: float = 15.0
+    gemini_api_key: str = ""
+    llm_model: str = "claude-haiku-5-5"
+
+    # Veritabanı / Kalıcılık
+    storage_mode: Literal["memory", "supabase"] = "memory"
+    supabase_url: str = ""
+    supabase_service_role_key: str = ""
+
+    # Oda & Interrupt ayarları
+    interrupt_lock_timeout_seconds: int = 120
+    snapshot_every_n_patches: int = 5
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

@@ -1,43 +1,79 @@
-# Environment & Secrets (KVKK / API Keys)
-.env
-.env.local
-.env.*.local
-!.env.example
+# ==========================================
+# Whiteboard-Live — Tek Merkezi .gitignore
+# ==========================================
 
-# Python
+# Ortam değişkenleri ve gizli anahtarlar (KVKK / API Keys — ASLA GitHub'a yüklemeyin!)
+.env
+.env.*
+!.env.example
+!.env.deploy.example
+api.jpeg
+*.pem
+*.key
+livekit.yaml
+
+# Python / Backend / AI Engine
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
 *.egg-info/
+<<<<<<< HEAD
 dist/
 build/
 
 # Virtual Environments
+=======
+.Python
+>>>>>>> c3d175064264557fe050b1fdcaef89cf4ab53981
 .venv/
 venv/
 env/
 ENV/
+<<<<<<< HEAD
 
 # Testing & Caches
+=======
+>>>>>>> c3d175064264557fe050b1fdcaef89cf4ab53981
 .pytest_cache/
 .coverage
 htmlcov/
 .mypy_cache/
 .ruff_cache/
 
+<<<<<<< HEAD
+=======
+# Node / Frontend
+node_modules/
+dist/
+dist-ssr/
+build/
+*.local
+.vite/
+
+>>>>>>> c3d175064264557fe050b1fdcaef89cf4ab53981
 # Logs
 *.log
 logs/
 
+<<<<<<< HEAD
 # IDE & Editors
+=======
+# IDE & OS
+>>>>>>> c3d175064264557fe050b1fdcaef89cf4ab53981
 .vscode/
 .idea/
 *.swp
 *.swo
+<<<<<<< HEAD
 
 # OS Artifacts
 .DS_Store
 Thumbs.db
 desktop.ini
 
+=======
+.DS_Store
+Thumbs.db
+desktop.ini
+>>>>>>> c3d175064264557fe050b1fdcaef89cf4ab53981

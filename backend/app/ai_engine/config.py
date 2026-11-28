@@ -12,8 +12,8 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-DEFAULT_DELTA_MODEL = "claude-haiku-4-5"
-DEFAULT_SUMMARY_MODEL = "claude-sonnet-4-5"
+DEFAULT_DELTA_MODEL = "claude-haiku-5-5"
+DEFAULT_SUMMARY_MODEL = "claude-sonnet-5-5"
 DEFAULT_TIMEOUT_SECONDS = 15.0
 DEFAULT_USE_MOCK_AI = False
 
