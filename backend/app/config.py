@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,https://grup6.solveline.com.tr"
 
     # Mock / Geliştirme modu
-    use_mock_ai: bool = True
+    use_mock_ai: bool = False
 
     # STT Sağlayıcı Seçimi (son dakika kolay geçiş için)
     stt_provider: Literal[

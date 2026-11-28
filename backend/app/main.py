@@ -54,6 +54,9 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        close_llm = getattr(llm_service, "close", None)
+        if callable(close_llm):
+            await close_llm()
         await stt_provider.close()
         await repository.close()
 
