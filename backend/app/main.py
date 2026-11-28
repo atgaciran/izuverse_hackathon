@@ -40,6 +40,8 @@ async def lifespan(app: FastAPI):
         stt_provider=stt_provider,
         llm_service=llm_service,
         stt_language=settings.stt_language,
+        llm_debounce_seconds=settings.llm_debounce_seconds,
+        llm_buffer_max_chars=settings.llm_buffer_max_chars,
     )
 
     app.state.settings = settings

@@ -16,6 +16,8 @@ from app.models.graph import PatchOp, SpeakerInfo
 def client():
     app = create_app()
     with TestClient(app) as tc:
+        # Mevcut testlerin hızlı çalışması için varsayılan test debounce süresini kısa tut
+        tc.app.state.orchestrator._llm_debounce_seconds = 0.05
         yield tc
 
 
@@ -271,3 +273,161 @@ def test_rapid_back_to_back_utterances_are_queued_without_dropping(client: TestC
         assert types.count("graph_patch") == 2
         patch_versions = sorted(e["version"] for e in events if e["type"] == "graph_patch")
         assert patch_versions == [1, 2]
+
+
+def test_custom_room_code_creation_conflict_and_validation(client: TestClient):
+    # Özel oda kodu normalize edilmeli (boşluk temizlenir, büyük harfe çevrilir)
+    res = client.post("/api/sessions", json={"title": "Özel Oda", "roomCode": "  grup-6  "})
+    assert res.status_code == 200
+    assert res.json()["room_code"] == "GRUP-6"
+
+    # Küçük harfle sorgulandığında da bulunabilmeli
+    fetched = client.get("/api/sessions/grup-6")
+    assert fetched.status_code == 200
+    assert fetched.json()["room_code"] == "GRUP-6"
+
+    # Aynı özel kod tekrar istenirse 409 Conflict dönmeli
+    dup = client.post("/api/sessions", json={"title": "Çakışan Oda", "room_code": "GRUP-6"})
+    assert dup.status_code == 409
+
+    # Geçersiz karakter veya çok kısa kod 422 dönmeli
+    bad_chars = client.post("/api/sessions", json={"title": "Hatalı", "room_code": "oda kodu!"})
+    assert bad_chars.status_code == 422
+    too_short = client.post("/api/sessions", json={"title": "Kısa", "room_code": "AB"})
+    assert too_short.status_code == 422
+
+    # Boşluk gönderilirse rastgele WB-XXXX üretimine düşmeli
+    blank = client.post("/api/sessions", json={"title": "Boş Kod", "room_code": "   "})
+    assert blank.status_code == 200
+    assert blank.json()["room_code"].startswith("WB-")
+
+
+def test_delete_session_by_room_code_ram_and_supabase_query(client: TestClient):
+    # 1. Özel oda koduyla oturum aç
+    created = client.post("/api/sessions", json={"title": "Silinecek Oda", "room_code": "SIL-TEST"})
+    assert created.status_code == 200
+    session_id = created.json()["session_id"]
+
+    # 2. Küçük harfli oda koduyla DELETE çağrısı (RAM + MemoryRepo temizlenmeli)
+    deleted = client.delete("/api/sessions/sil-test")
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted"] is True
+    assert deleted.json()["existed_in_memory"] is True
+
+    # 3. Hem oda koduyla hem UUID ile artık 404 dönmeli
+    assert client.get("/api/sessions/SIL-TEST").status_code == 404
+    assert client.get(f"/api/sessions/{session_id}").status_code == 404
+
+    # 4. Aynı oda kodu artık tekrar açılabilmeli (409 vermemeli)
+    recreated = client.post("/api/sessions", json={"title": "Yeniden", "room_code": "SIL-TEST"})
+    assert recreated.status_code == 200
+
+    # 5. SupabaseRepository'nin UUID vs oda kodu filtresini doğru seçtiğini doğrula
+    from unittest.mock import AsyncMock, MagicMock
+    from app.db.supabase_client import SupabaseRepository
+
+    async def _check_supabase_delete():
+        repo = SupabaseRepository(url="https://example.supabase.co", service_role_key="sb_secret_test")
+        mock_resp = MagicMock()
+        mock_resp.raise_for_status = MagicMock()
+        repo._client.delete = AsyncMock(return_value=mock_resp)
+
+        await repo.delete_session("wb-4821")
+        repo._client.delete.assert_called_with("/sessions", params={"room_code": "eq.WB-4821"})
+
+        await repo.delete_session(session_id)
+        repo._client.delete.assert_called_with("/sessions", params={"id": f"eq.{session_id}"})
+        await repo.close()
+
+    asyncio.run(_check_supabase_delete())
+
+
+def test_simultaneous_interpreter_buffer_merges_same_speaker_chunks(client: TestClient):
+    session_id = client.post("/api/sessions", json={"title": "Tampon Testi"}).json()["session_id"]
+    client.app.state.orchestrator._llm_debounce_seconds = 0.15
+
+    with client.websocket_connect(f"/ws/{session_id}?user_id=u_1&user_name=Ozge") as ws:
+        ws.receive_json()  # initial state_sync
+
+        # Aynı konuşmacı 2 kısa parça gönderir
+        ws.send_json({"type": "transcript_input", "text": "Kullanıcı ödeme adımına"})
+        ws.send_json({"type": "transcript_input", "text": "geçer ve kart bilgisi girer"})
+
+        # İki transkript anında ekrana düşmeli
+        tr1 = ws.receive_json()
+        tr2 = ws.receive_json()
+        assert tr1["type"] == "transcript_added"
+        assert tr2["type"] == "transcript_added"
+
+        # Debounce sonrası 2 parça birleştirilmiş TEK graph_patch gelmeli
+        patch = ws.receive_json()
+        assert patch["type"] == "graph_patch"
+        assert patch["version"] == 1
+        node_desc = patch["operations"][0]["node"]["description"]
+        assert "Kullanıcı ödeme adımına geçer ve kart bilgisi girer" in node_desc
+
+
+def test_interrupt_clears_pending_utterance_buffer(client: TestClient):
+    session_id = client.post("/api/sessions", json={"title": "Buffer Interrupt"}).json()["session_id"]
+    client.app.state.orchestrator._llm_debounce_seconds = 0.5
+
+    with client.websocket_connect(f"/ws/{session_id}?user_id=u_1&user_name=Ozge") as ws:
+        ws.receive_json()  # initial state_sync
+
+        ws.send_json({"type": "transcript_input", "text": "Yarım kalmış cümle"})
+        tr = ws.receive_json()
+        assert tr["type"] == "transcript_added"
+
+        # Tampon dolmadan Interrupt gelirse tampon temizlenmeli
+        ws.send_json({"type": "interrupt_start"})
+        paused = ws.receive_json()
+        assert paused["type"] == "session_paused"
+
+        # Oda durumu hâlâ version=0 ve 0 düğüm olmalı
+        state = client.get(f"/api/sessions/{session_id}").json()["state"]
+        assert state["version"] == 0
+        assert len(state["graph"]["nodes"]) == 0
+
+
+def test_cross_step_end_to_end_compatibility(client: TestClient):
+    """Adım 1 (özel kod) + Adım 3 (tampon) + Adım 4 (metrik) + Adım 2 (kodla silme) uyumu."""
+    # Adım 1: Özel oda kodu ile oluştur
+    res = client.post("/api/sessions", json={"title": "Uçtan Uca Uyum", "roomCode": "UYUM-6"})
+    assert res.status_code == 200
+    assert res.json()["room_code"] == "UYUM-6"
+
+    # Adım 3: Aynı konuşmacı 2 kısa parça + 1 audio_chunk gönderir
+    client.app.state.orchestrator._llm_debounce_seconds = 0.1
+    with client.websocket_connect("/ws/UYUM-6?user_id=u_1&user_name=Ozge") as ws:
+        ws.receive_json()  # initial state_sync
+
+        ws.send_json({"type": "transcript_input", "text": "Kullanıcı giriş yapar"})
+        ws.send_json({"type": "transcript_input", "text": "ve ana sayfaya yönlenir"})
+        assert ws.receive_json()["type"] == "transcript_added"
+        assert ws.receive_json()["type"] == "transcript_added"
+        p1 = ws.receive_json()
+        assert p1["type"] == "graph_patch"
+        assert p1["version"] == 1
+
+        fake_audio = base64.b64encode(b"RIFF....WAVEfmt ").decode("ascii")
+        ws.send_json({"type": "audio_chunk", "audio_b64": fake_audio, "mime_type": "audio/wav"})
+        assert ws.receive_json()["type"] == "transcript_added"
+        p2 = ws.receive_json()
+        assert p2["type"] == "graph_patch"
+        assert p2["version"] == 2
+
+    # Adım 4: Metrik endpoint'i STT, LLM ve patch byte ölçümlerini döndürmeli
+    metrics = client.get("/api/sessions/uyum-6/metrics")
+    assert metrics.status_code == 200
+    mdata = metrics.json()
+    assert mdata["room_code"] == "UYUM-6"
+    assert mdata["stt_calls"] == 1
+    assert mdata["llm_calls"] == 2
+    assert mdata["patch_count"] == 2
+    assert mdata["avg_patch_bytes"] > 0
+    assert mdata["node_count"] == 2
+
+    # Adım 2: Oda koduyla silme sonrası hem oturum hem metrikler 404 dönmeli
+    assert client.delete("/api/sessions/uyum-6").status_code == 200
+    assert client.get("/api/sessions/UYUM-6").status_code == 404
+    assert client.get("/api/sessions/UYUM-6/metrics").status_code == 404

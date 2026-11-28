@@ -2,12 +2,14 @@
 
 from fastapi import APIRouter, HTTPException, Request
 
+from app.core.room_manager import RoomCodeConflictError
 from app.models.events import (
     CreateSessionRequest,
     CreateSessionResponse,
     HealthResponse,
     LiveKitTokenRequest,
     LiveKitTokenResponse,
+    SessionMetricsResponse,
 )
 
 router = APIRouter(prefix="/api", tags=["sessions"])
@@ -33,7 +35,13 @@ async def create_session(
     request: Request,
 ) -> CreateSessionResponse:
     room_manager = request.app.state.room_manager
-    room = await room_manager.create_room(title=body.title)
+    try:
+        room = await room_manager.create_room(
+            title=body.title,
+            custom_room_code=body.room_code,
+        )
+    except RoomCodeConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     return CreateSessionResponse(
         session_id=room.session_id,
         room_code=room.room_code,
@@ -134,3 +142,13 @@ async def create_livekit_token(
         url=settings.livekit_url,
         room_code=body.room_code,
     )
+
+
+@router.get("/sessions/{session_id}/metrics", response_model=SessionMetricsResponse)
+async def get_session_metrics(session_id: str, request: Request) -> SessionMetricsResponse:
+    """Oturuma ait canlı STT/LLM gecikme ve JSON patch boyut metriklerini döner."""
+    room_manager = request.app.state.room_manager
+    room = await room_manager.get_or_restore_room(session_id)
+    if not room:
+        raise HTTPException(status_code=404, detail="Oturum bulunamadı.")
+    return SessionMetricsResponse(**room.build_metrics_payload())

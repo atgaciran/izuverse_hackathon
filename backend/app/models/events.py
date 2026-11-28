@@ -1,10 +1,13 @@
 """WebSocket olay (event) ve REST API istek/yanıt şemaları."""
 
+import re
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .graph import GraphState, LockOwner, PatchOp, RoomMode, SpeakerInfo
+
+ROOM_CODE_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9_-]{2,31}$")
 
 
 # --- Ortak Yardımcı Modeller ---
@@ -32,7 +35,24 @@ class TranscriptEntry(BaseModel):
 
 
 class CreateSessionRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     title: str = "Canlı Oturum"
+    room_code: Optional[str] = Field(default=None, alias="roomCode")
+
+    @field_validator("room_code")
+    @classmethod
+    def validate_room_code(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = value.strip().upper()
+        if not cleaned:
+            return None
+        if not ROOM_CODE_PATTERN.match(cleaned):
+            raise ValueError(
+                "Oda kodu 3–32 karakter olmalı; yalnızca harf, rakam, '-' ve '_' içerebilir."
+            )
+        return cleaned
 
 
 class CreateSessionResponse(BaseModel):
@@ -61,6 +81,20 @@ class LiveKitTokenResponse(BaseModel):
     token: str
     url: str
     room_code: str
+
+
+class SessionMetricsResponse(BaseModel):
+    session_id: str
+    room_code: str
+    stt_calls: int
+    avg_stt_ms: float
+    llm_calls: int
+    avg_llm_ms: float
+    patch_count: int
+    avg_patch_bytes: float
+    total_transcripts: int
+    node_count: int
+    edge_count: int
 
 
 # --- WebSocket: Client -> Server Payloads ---

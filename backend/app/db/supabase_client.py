@@ -9,6 +9,7 @@ Neden doğrudan `httpx.AsyncClient`?
 """
 
 import logging
+import uuid
 from typing import Any, Optional
 
 import httpx
@@ -16,6 +17,14 @@ import httpx
 from app.db.repository import BaseRepository
 
 logger = logging.getLogger(__name__)
+
+
+def _is_uuid(value: str) -> bool:
+    try:
+        uuid.UUID(value)
+        return True
+    except (ValueError, AttributeError):
+        return False
 
 
 class SupabaseRepository(BaseRepository):
@@ -65,6 +74,18 @@ class SupabaseRepository(BaseRepository):
             "sessions",
             {"id": session_id, "room_code": room_code, "title": title, "status": "active"},
         )
+
+    async def room_code_exists(self, room_code: str) -> bool:
+        try:
+            resp = await self._client.get(
+                "/sessions",
+                params={"room_code": f"eq.{room_code.strip().upper()}", "select": "id", "limit": "1"},
+            )
+            resp.raise_for_status()
+            return bool(resp.json())
+        except Exception as exc:
+            logger.warning("Supabase oda kodu kontrol hatası (%s): %s", room_code, exc)
+            return False
 
     async def save_snapshot(
         self,
@@ -123,10 +144,13 @@ class SupabaseRepository(BaseRepository):
 
     async def get_latest_session_state(self, session_id: str) -> Optional[dict[str, Any]]:
         try:
-            # Hem UUID (session_id) hem oda kodu (WB-4821) ile kurtarma desteği
-            filter_key = "room_code" if session_id.upper().startswith("WB-") else "id"
+            # Hem UUID (session_id) hem özel/WB oda kodu ile kurtarma desteği
+            if _is_uuid(session_id):
+                filter_key, filter_val = "id", session_id
+            else:
+                filter_key, filter_val = "room_code", session_id.strip().upper()
             s_resp = await self._client.get(
-                "/sessions", params={filter_key: f"eq.{session_id}", "select": "*"}
+                "/sessions", params={filter_key: f"eq.{filter_val}", "select": "*"}
             )
             s_resp.raise_for_status()
             sessions = s_resp.json()
@@ -162,8 +186,14 @@ class SupabaseRepository(BaseRepository):
 
     async def delete_session(self, session_id: str) -> None:
         try:
-            # ON DELETE CASCADE sayesinde alt tablolar da tek sorguda silinir
-            resp = await self._client.delete("/sessions", params={"id": f"eq.{session_id}"})
+            # Hem UUID hem özel/WB oda kodu ile silme desteği (ON DELETE CASCADE alt tabloları da siler)
+            if _is_uuid(session_id):
+                filter_key, filter_val = "id", session_id
+            else:
+                filter_key, filter_val = "room_code", session_id.strip().upper()
+            resp = await self._client.delete(
+                "/sessions", params={filter_key: f"eq.{filter_val}"}
+            )
             resp.raise_for_status()
         except Exception as exc:
             logger.warning("Supabase silme hatası (%s): %s", session_id, exc)

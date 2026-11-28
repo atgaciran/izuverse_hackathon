@@ -27,11 +27,15 @@ class AIOrchestrator:
         stt_provider: BaseSTTProvider,
         llm_service: BaseLLMService,
         stt_language: str = "tr",
+        llm_debounce_seconds: float = 2.5,
+        llm_buffer_max_chars: int = 280,
     ) -> None:
         self._rooms = room_manager
         self._stt = stt_provider
         self._llm = llm_service
         self._stt_language = stt_language
+        self._llm_debounce_seconds = llm_debounce_seconds
+        self._llm_buffer_max_chars = llm_buffer_max_chars
 
     @property
     def stt_provider_name(self) -> str:
@@ -108,12 +112,35 @@ class AIOrchestrator:
             return
 
         stt_ms = int((time.perf_counter() - started) * 1000)
+        room.stt_latencies_ms.append(stt_ms)
         logger.info("STT tamamlandı (%s, %d ms): %r", self._stt.provider_name, stt_ms, text)
 
         if not text:
             return
 
         await self._process_utterance(room, client, text)
+
+    async def _flush_buffer(self, room: Room) -> None:
+        """Tamponda biriken konuşma parçalarını tek anlamlı blok halinde LLM kuyruğuna aktarır."""
+        if not room.buffer_texts or room.buffer_client is None:
+            return
+        client = room.buffer_client
+        combined_text = " ".join(room.buffer_texts).strip()
+        room.buffer_texts.clear()
+        room.buffer_client = None
+        room.buffer_flush_task = None
+
+        if not combined_text or room.graph.mode != "LIVE":
+            return
+        self._ensure_queue_worker(room)
+        await room.utterance_queue.put((client, combined_text))
+
+    async def _delayed_flush(self, room: Room, delay: float) -> None:
+        try:
+            await asyncio.sleep(delay)
+            await self._flush_buffer(room)
+        except asyncio.CancelledError:
+            return
 
     async def _process_utterance(
         self,
@@ -132,11 +159,34 @@ class AIOrchestrator:
             text=text,
         )
 
-        # 2. LLM delta üretimini oda içi sıralı kuyruğa ekle
+        # 2. Simultane tercüman tamponu: kısa parçaları anlam bloğu olarak birleştir
         if room.graph.mode != "LIVE":
             return
-        self._ensure_queue_worker(room)
-        await room.utterance_queue.put((client, text))
+
+        if self._llm_debounce_seconds <= 0:
+            self._ensure_queue_worker(room)
+            await room.utterance_queue.put((client, text))
+            return
+
+        # Farklı bir konuşmacı devreye girdiyse önceki konuşmacının tamponunu hemen gönder
+        if room.buffer_client is not None and room.buffer_client.user_id != client.user_id:
+            if room.buffer_flush_task and not room.buffer_flush_task.done():
+                room.buffer_flush_task.cancel()
+            await self._flush_buffer(room)
+
+        room.buffer_client = client
+        room.buffer_texts.append(text.strip())
+
+        if room.buffer_flush_task and not room.buffer_flush_task.done():
+            room.buffer_flush_task.cancel()
+
+        buffered_len = sum(len(t) for t in room.buffer_texts)
+        if buffered_len >= self._llm_buffer_max_chars:
+            await self._flush_buffer(room)
+        else:
+            room.buffer_flush_task = asyncio.create_task(
+                self._delayed_flush(room, self._llm_debounce_seconds)
+            )
 
     async def _run_llm_delta(
         self,
@@ -170,6 +220,7 @@ class AIOrchestrator:
             return
 
         llm_ms = int((time.perf_counter() - started) * 1000)
+        room.llm_latencies_ms.append(llm_ms)
         logger.info(
             "LLM delta tamamlandı (%d ms, intent=%s, ops=%d)",
             llm_ms,

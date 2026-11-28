@@ -11,6 +11,9 @@ class BaseRepository(ABC):
     async def create_session(self, session_id: str, room_code: str, title: str) -> None: ...
 
     @abstractmethod
+    async def room_code_exists(self, room_code: str) -> bool: ...
+
+    @abstractmethod
     async def save_snapshot(
         self,
         session_id: str,
@@ -68,6 +71,10 @@ class MemoryRepository(BaseRepository):
         self._snapshots.setdefault(session_id, [])
         self._transcripts.setdefault(session_id, [])
 
+    async def room_code_exists(self, room_code: str) -> bool:
+        target = room_code.strip().upper()
+        return any(s.get("room_code", "").upper() == target for s in self._sessions.values())
+
     async def save_snapshot(
         self,
         session_id: str,
@@ -113,23 +120,34 @@ class MemoryRepository(BaseRepository):
             "mermaid_code": mermaid_code,
         }
 
+    def _resolve_id(self, session_id_or_code: str) -> str:
+        if session_id_or_code in self._sessions:
+            return session_id_or_code
+        target = session_id_or_code.strip().upper()
+        for sid, sess in self._sessions.items():
+            if sess.get("room_code", "").upper() == target:
+                return sid
+        return session_id_or_code
+
     async def get_latest_session_state(self, session_id: str) -> Optional[dict[str, Any]]:
-        session = self._sessions.get(session_id)
+        resolved_id = self._resolve_id(session_id)
+        session = self._sessions.get(resolved_id)
         if not session:
             return None
-        snaps = self._snapshots.get(session_id, [])
+        snaps = self._snapshots.get(resolved_id, [])
         return {
             "session": session,
             "latest_snapshot": snaps[-1] if snaps else None,
-            "transcripts": self._transcripts.get(session_id, []),
-            "artifact": self._artifacts.get(session_id),
+            "transcripts": self._transcripts.get(resolved_id, []),
+            "artifact": self._artifacts.get(resolved_id),
         }
 
     async def delete_session(self, session_id: str) -> None:
-        self._sessions.pop(session_id, None)
-        self._snapshots.pop(session_id, None)
-        self._transcripts.pop(session_id, None)
-        self._artifacts.pop(session_id, None)
+        resolved_id = self._resolve_id(session_id)
+        self._sessions.pop(resolved_id, None)
+        self._snapshots.pop(resolved_id, None)
+        self._transcripts.pop(resolved_id, None)
+        self._artifacts.pop(resolved_id, None)
 
 
 def create_repository(settings: Settings) -> BaseRepository:

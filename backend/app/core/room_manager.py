@@ -5,6 +5,7 @@ temsil eder (1 cihaz = 1 user_id). Konuşmacı ayrıştırma (diarization) gerek
 """
 
 import asyncio
+import json
 import logging
 import random
 import time
@@ -21,6 +22,10 @@ from app.models.events import ParticipantInfo, TranscriptEntry
 from app.models.graph import GraphState, LockOwner, PatchOp, SpeakerInfo
 
 logger = logging.getLogger(__name__)
+
+
+class RoomCodeConflictError(ValueError):
+    """İstenen özel oda kodu zaten kullanımda olduğunda fırlatılır."""
 
 SPEAKER_COLORS = [
     "#6366f1",  # indigo
@@ -57,8 +62,51 @@ class Room:
     in_flight_ai_tasks: set[asyncio.Task] = field(default_factory=set)
     utterance_queue: asyncio.Queue = field(default_factory=asyncio.Queue)
     queue_worker_task: Optional[asyncio.Task] = None
+    buffer_client: Optional[ConnectedClient] = None
+    buffer_texts: list[str] = field(default_factory=list)
+    buffer_flush_task: Optional[asyncio.Task] = None
     lock_acquired_at: Optional[float] = None
     patches_since_snapshot: int = 0
+    stt_latencies_ms: list[int] = field(default_factory=list)
+    llm_latencies_ms: list[int] = field(default_factory=list)
+    patch_payload_bytes: list[int] = field(default_factory=list)
+
+    def build_metrics_payload(self) -> dict[str, Any]:
+        avg_stt = (
+            round(sum(self.stt_latencies_ms) / len(self.stt_latencies_ms), 1)
+            if self.stt_latencies_ms
+            else 0.0
+        )
+        avg_llm = (
+            round(sum(self.llm_latencies_ms) / len(self.llm_latencies_ms), 1)
+            if self.llm_latencies_ms
+            else 0.0
+        )
+        avg_bytes = (
+            round(sum(self.patch_payload_bytes) / len(self.patch_payload_bytes), 1)
+            if self.patch_payload_bytes
+            else 0.0
+        )
+        return {
+            "session_id": self.session_id,
+            "room_code": self.room_code,
+            "stt_calls": len(self.stt_latencies_ms),
+            "avg_stt_ms": avg_stt,
+            "llm_calls": len(self.llm_latencies_ms),
+            "avg_llm_ms": avg_llm,
+            "patch_count": len(self.patch_payload_bytes),
+            "avg_patch_bytes": avg_bytes,
+            "total_transcripts": len(self.transcripts),
+            "node_count": len(self.graph.nodes),
+            "edge_count": len(self.graph.edges),
+        }
+
+    def clear_utterance_buffer(self) -> None:
+        if self.buffer_flush_task and not self.buffer_flush_task.done():
+            self.buffer_flush_task.cancel()
+        self.buffer_flush_task = None
+        self.buffer_client = None
+        self.buffer_texts.clear()
 
     def drain_utterance_queue(self) -> None:
         while not self.utterance_queue.empty():
@@ -122,9 +170,19 @@ class RoomManager:
         if not task.cancelled() and task.exception():
             logger.warning("Arka plan görevi hatası: %s", task.exception())
 
-    async def create_room(self, title: str = "Canlı Oturum") -> Room:
+    async def create_room(
+        self,
+        title: str = "Canlı Oturum",
+        custom_room_code: Optional[str] = None,
+    ) -> Room:
         session_id = str(uuid.uuid4())
-        room_code = self._generate_room_code()
+        if custom_room_code:
+            room_code = custom_room_code.strip().upper()
+            if room_code in self._code_to_id or await self._repo.room_code_exists(room_code):
+                raise RoomCodeConflictError(f"'{room_code}' oda kodu zaten kullanımda.")
+        else:
+            room_code = self._generate_room_code()
+
         initial_graph = GraphState(sessionId=session_id, version=0, mode="LIVE")
         room = Room(
             session_id=session_id,
@@ -148,11 +206,12 @@ class RoomManager:
         return room
 
     async def get_or_restore_room(self, session_id_or_code: str) -> Optional[Room]:
-        # Önce RAM'de session_id veya room_code ile ara
+        # Önce RAM'de session_id veya oda kodu (büyük/küçük harf duyarsız) ile ara
         if session_id_or_code in self._rooms:
             return self._rooms[session_id_or_code]
-        if session_id_or_code in self._code_to_id:
-            return self._rooms[self._code_to_id[session_id_or_code]]
+        normalized_code = session_id_or_code.strip().upper()
+        if normalized_code in self._code_to_id:
+            return self._rooms[self._code_to_id[normalized_code]]
 
         # Sunucu yeniden başlamışsa DB'den kurtar (Crash Recovery)
         restored = await self._repo.get_latest_session_state(session_id_or_code)
@@ -289,7 +348,8 @@ class RoomManager:
             )
             room.lock_acquired_at = time.monotonic()
 
-            # Devam eden (in-flight) AI görevlerini ve bekleyen konuşma kuyruğunu iptal et
+            # Devam eden (in-flight) AI görevlerini, tamponu ve bekleyen konuşma kuyruğunu iptal et
+            room.clear_utterance_buffer()
             room.drain_utterance_queue()
             if room.queue_worker_task and not room.queue_worker_task.done():
                 room.queue_worker_task.cancel()
@@ -426,15 +486,16 @@ class RoomManager:
                 )
             )
 
-        await self.broadcast(
-            room,
-            {
-                "type": "graph_patch",
-                "version": next_version,
-                "operations": [op.model_dump(exclude_none=True) for op in applied_ops],
-                "speaker": speaker.model_dump(by_alias=True),
-            },
-        )
+        patch_event = {
+            "type": "graph_patch",
+            "version": next_version,
+            "operations": [op.model_dump(exclude_none=True) for op in applied_ops],
+            "speaker": speaker.model_dump(by_alias=True),
+        }
+        patch_size = len(json.dumps(patch_event, ensure_ascii=False).encode("utf-8"))
+        room.patch_payload_bytes.append(patch_size)
+
+        await self.broadcast(room, patch_event)
         return True
 
     async def undo(self, room: Room, requested_by: str) -> bool:
@@ -465,15 +526,18 @@ class RoomManager:
         await self.broadcast(room, sync_payload)
         return True
 
-    async def delete_room(self, session_id: str) -> bool:
-        room = self._rooms.pop(session_id, None)
+    async def delete_room(self, session_id_or_code: str) -> bool:
+        normalized_code = session_id_or_code.strip().upper()
+        resolved_id = self._code_to_id.get(normalized_code, session_id_or_code)
+        room = self._rooms.pop(resolved_id, None)
         if room:
             self._code_to_id.pop(room.room_code, None)
+            room.clear_utterance_buffer()
             room.drain_utterance_queue()
             if room.queue_worker_task and not room.queue_worker_task.done():
                 room.queue_worker_task.cancel()
             room.queue_worker_task = None
             for task in list(room.in_flight_ai_tasks):
                 task.cancel()
-        await self._repo.delete_session(session_id)
+        await self._repo.delete_session(resolved_id)
         return room is not None

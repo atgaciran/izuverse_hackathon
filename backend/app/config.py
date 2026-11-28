@@ -67,14 +67,12 @@ class Settings(BaseSettings):
     livekit_api_secret: str = ""
     livekit_url: str = "wss://grup6.solveline.com.tr/livekit"
 
-    # Solveline SMS API (Sponsor Entegrasyonu)
-    solveline_sms_user: str = ""
-    solveline_sms_pass: str = ""
-
     # Oda, Interrupt & WebSocket Güvenlik Ayarları
     interrupt_lock_timeout_seconds: int = 120
     snapshot_every_n_patches: int = 5
     max_audio_chunk_bytes: int = 10 * 1024 * 1024  # 10 MB (Groq 25 MB limitinin altında)
+    llm_debounce_seconds: float = 2.5  # Simultane tercüman tampon penceresi (sn)
+    llm_buffer_max_chars: int = 280    # Tampon bu karakteri aşarsa beklemeden LLM'e gider
 
     @property
     def cors_origin_list(self) -> list[str]:
