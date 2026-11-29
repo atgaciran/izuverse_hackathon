@@ -54,4 +54,3 @@ USE_MOCK_AI=true STT_PROVIDER=mock STORAGE_MODE=memory python -m pytest tests/te
 
 - PR açıklamasında yapılan değişikliğin kapsamını, çözdüğü sorunu ve nasıl test edildiğini kısaca özetleyin.
 - Mümkünse arayüz değişiklikleri için ekran görüntüsü ekleyin.
-- Tüm katkılar projenin [MIT Lisansı](LICENSE) koşulları altında yayımlanır.

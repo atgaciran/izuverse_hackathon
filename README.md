@@ -1,10 +1,8 @@
 # Whiteboard-Live
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-
 **Whiteboard-Live**, ekip toplantıları ve beyin fırtınası oturumları sırasında konuşulanları gerçek zamanlı olarak dinleyip canlı akış diyagramlarına (flowchart / sistem şeması) dönüştüren, çok kullanıcılı ve yapay zekâ destekli bir ortak beyaz tahta platformudur.
 
-**Dokümantasyon:** [Sistem Mimarisi](docs/ARCHITECTURE.md) · [API & WebSocket Sözleşmesi](docs/API.md) · [Güvenlik & KVKK](SECURITY.md) · [Katkı Rehberi](CONTRIBUTING.md) · [Lisans (MIT)](LICENSE)
+**Dokümantasyon:** [Sistem Mimarisi](docs/ARCHITECTURE.md) · [API & WebSocket Sözleşmesi](docs/API.md) · [Güvenlik & KVKK](SECURITY.md) · [Katkı Rehberi](CONTRIBUTING.md)
 
 ---
 
@@ -113,7 +111,6 @@ Toplantılarda konuşulan fikirler, mimari kararlar ve iş akışları çoğu za
 ├── livekit.yaml.example        # LiveKit sunucu yapılandırma şablonu
 ├── .env.deploy.example         # Ortam değişkenleri şablonu
 ├── DEPLOY.md                   # Sunucu dağıtım notları
-├── LICENSE                     # MIT açık kaynak lisansı
 ├── CONTRIBUTING.md             # Katkıda bulunma ve test rehberi
 ├── SECURITY.md                 # Güvenlik politikası ve 6698 sayılı KVKK uyumu
 └── CODE_OF_CONDUCT.md          # Topluluk davranış kuralları
@@ -310,16 +307,13 @@ USE_MOCK_AI=true STT_PROVIDER=mock STORAGE_MODE=memory python -m pytest tests/te
 
 ---
 
-## Açık Kaynak Uyumu ve Lisans
+## Katkıda Bulunanlar (Contributors)
 
-Bu proje **[MIT Lisansı](LICENSE)** altında açık kaynak olarak yayımlanmaktadır. Kullanılan temel açık kaynak bağımlılıklarının tümü MIT ile uyumlu esnek (permissive) lisanslara sahiptir:
-
-| Bileşen | Lisans |
+| Katkıda Bulunan | Sorumluluk Alanı |
 | --- | --- |
-| React, Vite, Tailwind CSS, Zustand, Zod | MIT |
-| `@xyflow/react` (React Flow), `@dagrejs/dagre`, Mermaid | MIT |
-| FastAPI, Pydantic, Uvicorn | MIT / BSD |
-| LiveKit Server & `livekit-client`, Caddy | Apache-2.0 |
-| PostgreSQL / Supabase | PostgreSQL / Apache-2.0 |
+| **Naima İsrafilova** | AI Engine |
+| **Nihan Tuğral** | AI Engine |
+| **Raziye Özge Özcan** | Backend |
+| **Tolga Seymen** | Frontend & Database |
 
 Katkı kuralları için [CONTRIBUTING.md](CONTRIBUTING.md), topluluk standartları için [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), detaylı teknik belgeler için [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ve [docs/API.md](docs/API.md) dosyalarına başvurabilirsiniz.
