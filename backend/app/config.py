@@ -49,7 +49,9 @@ class Settings(BaseSettings):
     deepgram_api_key: str = ""
     deepgram_model: str = "nova-3"
 
-    # LLM (Nihan'ın modülü — Claude API birincil, Gemini opsiyonel yedek)
+    # LLM (Anthropic-uyumlu: DeepSeek veya Anthropic Claude API)
+    deepseek_api_key: str = ""
+    anthropic_base_url: str = ""
     anthropic_api_key: str = ""
     claude_delta_model: str = "claude-haiku-5-5"
     claude_summary_model: str = "claude-sonnet-5-5"

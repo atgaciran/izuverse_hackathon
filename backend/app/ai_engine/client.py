@@ -292,20 +292,23 @@ class ClaudeClient:
             self._client = anthropic_client
             self._owns_client = False
         else:
-            api_key = self._config.anthropic_api_key
+            api_key = self._config.resolved_api_key
             if not api_key:
                 raise ClaudeConfigurationError(
-                    "ANTHROPIC_API_KEY is missing or empty. "
-                    "Set ANTHROPIC_API_KEY in the environment or pass AIConfig with a valid key."
+                    "DEEPSEEK_API_KEY / ANTHROPIC_API_KEY is missing or empty. "
+                    "Set DEEPSEEK_API_KEY or ANTHROPIC_API_KEY in the environment."
                 )
             if client_factory is not None:
                 self._client = client_factory(api_key)
             else:
-                self._client = anthropic.AsyncAnthropic(
-                    api_key=api_key,
-                    timeout=self._config.ai_timeout_seconds,
-                    max_retries=0,
-                )
+                client_kwargs: dict[str, Any] = {
+                    "api_key": api_key,
+                    "timeout": self._config.ai_timeout_seconds,
+                    "max_retries": 0,
+                }
+                if self._config.resolved_base_url:
+                    client_kwargs["base_url"] = self._config.resolved_base_url
+                self._client = anthropic.AsyncAnthropic(**client_kwargs)
             self._owns_client = True
 
     @property
@@ -383,6 +386,12 @@ class ClaudeClient:
         if not model.startswith(("claude-haiku-5", "claude-sonnet-5", "claude-opus-5")):
             request_kwargs["temperature"] = temperature
 
+        # DeepSeek modelleri (deepseek-flash / deepseek-v4-pro) varsayılan olarak thinking modunda
+        # açılır ve thinking modunda `tool_choice: {"type": "tool", ...}` HTTP 400 döndürür.
+        # Non-thinking moda çekerek hem tool_choice'u uyumlu hâle getiriyor hem gecikmeyi düşürüyoruz.
+        if self._config.is_deepseek or model.lower().startswith("deepseek"):
+            request_kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
+
         last_exc: Optional[BaseException] = None
 
         for attempt in range(1, max_attempts + 1):
@@ -401,7 +410,7 @@ class ClaudeClient:
 
                 safe_exc_detail = _redact_secret(
                     str(exc),
-                    self._config.anthropic_api_key,
+                    self._config.resolved_api_key,
                 )[:300]
                 logger.warning(
                     "claude_call_error model=%s tool_name=%s attempt=%d/%d "
@@ -420,7 +429,7 @@ class ClaudeClient:
                 if not retryable:
                     safe_detail = _redact_secret(
                         type(exc).__name__,
-                        self._config.anthropic_api_key,
+                        self._config.resolved_api_key,
                     )
                     raise ClaudeAPIError(
                         f"Non-retryable Claude API error ({safe_detail}, "

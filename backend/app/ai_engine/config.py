@@ -86,6 +86,15 @@ class AIConfig(BaseModel):
         alias="ANTHROPIC_API_KEY",
         repr=False,
     )
+    deepseek_api_key: Optional[str] = Field(
+        default=None,
+        alias="DEEPSEEK_API_KEY",
+        repr=False,
+    )
+    anthropic_base_url: Optional[str] = Field(
+        default=None,
+        alias="ANTHROPIC_BASE_URL",
+    )
     claude_delta_model: str = Field(
         default=DEFAULT_DELTA_MODEL,
         alias="CLAUDE_DELTA_MODEL",
@@ -103,13 +112,35 @@ class AIConfig(BaseModel):
         alias="USE_MOCK_AI",
     )
 
-    @field_validator("anthropic_api_key", mode="before")
+    @property
+    def resolved_base_url(self) -> Optional[str]:
+        """Return configured base URL, defaulting to DeepSeek Anthropic endpoint when DEEPSEEK_API_KEY is set."""
+        if self.anthropic_base_url:
+            return self.anthropic_base_url
+        if self.deepseek_api_key:
+            return "https://api.deepseek.com/anthropic"
+        return None
+
+    @property
+    def is_deepseek(self) -> bool:
+        """Return True when targeting DeepSeek's Anthropic-compatible endpoint."""
+        base = self.resolved_base_url
+        return bool(base and "deepseek.com" in base.lower())
+
+    @property
+    def resolved_api_key(self) -> Optional[str]:
+        """Select DEEPSEEK_API_KEY when using DeepSeek, otherwise ANTHROPIC_API_KEY."""
+        if self.is_deepseek:
+            return self.deepseek_api_key or self.anthropic_api_key
+        return self.anthropic_api_key or self.deepseek_api_key
+
+    @field_validator("anthropic_api_key", "deepseek_api_key", "anthropic_base_url", mode="before")
     @classmethod
     def _validate_api_key(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
             return None
         if not isinstance(value, str):
-            raise ValueError("ANTHROPIC_API_KEY must be a string or None.")
+            raise ValueError("API key / base URL must be a string or None.")
         cleaned = value.strip()
         return cleaned if cleaned else None
 
@@ -133,6 +164,8 @@ def get_ai_config() -> AIConfig:
     """Load and validate ``AIConfig`` from current process environment variables."""
     return AIConfig(
         anthropic_api_key=_parse_optional_str(os.environ.get("ANTHROPIC_API_KEY")),
+        deepseek_api_key=_parse_optional_str(os.environ.get("DEEPSEEK_API_KEY")),
+        anthropic_base_url=_parse_optional_str(os.environ.get("ANTHROPIC_BASE_URL")),
         claude_delta_model=_parse_model_env(
             os.environ.get("CLAUDE_DELTA_MODEL"),
             env_name="CLAUDE_DELTA_MODEL",

@@ -42,9 +42,23 @@ def settings_to_ai_config(settings: Settings) -> AIConfig:
         if isinstance(raw_api_key, str) and raw_api_key.strip()
         else None
     )
+    raw_deepseek_key = getattr(settings, "deepseek_api_key", None)
+    cleaned_deepseek_key = (
+        raw_deepseek_key.strip()
+        if isinstance(raw_deepseek_key, str) and raw_deepseek_key.strip()
+        else None
+    )
+    raw_base_url = getattr(settings, "anthropic_base_url", None)
+    cleaned_base_url = (
+        raw_base_url.strip()
+        if isinstance(raw_base_url, str) and raw_base_url.strip()
+        else None
+    )
 
     return AIConfig(
         ANTHROPIC_API_KEY=cleaned_key,
+        DEEPSEEK_API_KEY=cleaned_deepseek_key,
+        ANTHROPIC_BASE_URL=cleaned_base_url,
         CLAUDE_DELTA_MODEL=settings.claude_delta_model,
         CLAUDE_SUMMARY_MODEL=settings.claude_summary_model,
         AI_TIMEOUT_SECONDS=settings.ai_timeout_seconds,
@@ -117,20 +131,22 @@ class RealLLMService(BaseLLMService):
 
         if (
             client is None
-            and not self._ai_config.anthropic_api_key
+            and not self._ai_config.resolved_api_key
             and (delta_service is None or summary_service is None)
         ):
             logger.warning(
                 "real_llm_service_init api_key_configured=False "
-                "delta_model=%s summary_model=%s",
+                "base_url=%s delta_model=%s summary_model=%s",
+                self._ai_config.resolved_base_url or "default",
                 self._ai_config.claude_delta_model,
                 self._ai_config.claude_summary_model,
             )
         else:
             logger.info(
                 "real_llm_service_init api_key_configured=%s "
-                "delta_model=%s summary_model=%s timeout_seconds=%.1f",
-                bool(self._ai_config.anthropic_api_key or client is not None),
+                "base_url=%s delta_model=%s summary_model=%s timeout_seconds=%.1f",
+                bool(self._ai_config.resolved_api_key or client is not None),
+                self._ai_config.resolved_base_url or "default",
                 self._ai_config.claude_delta_model,
                 self._ai_config.claude_summary_model,
                 self._ai_config.ai_timeout_seconds,
