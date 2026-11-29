@@ -20,7 +20,7 @@ export function JoinSessionModal({ initialRoomCode = '', onJoined }: JoinSession
   const [roomTitle, setRoomTitle] = useState('');
   const [roomPassword, setRoomPassword] = useState('');
   const [mode, setMode] = useState<'join' | 'create'>(initialRoomCode ? 'join' : 'create');
-  const [kvkkAccepted, setKvkkAccepted] = useState(true);
+  const [kvkkAccepted, setKvkkAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,7 +32,7 @@ export function JoinSessionModal({ initialRoomCode = '', onJoined }: JoinSession
       return;
     }
     if (!kvkkAccepted) {
-      setError('Devam etmek için KVKK ses işleme onayını işaretleyin.');
+      setError('Devam etmek için KVKK Aydınlatma Metnini onaylamanız gerekir.');
       return;
     }
 
@@ -204,19 +204,28 @@ export function JoinSessionModal({ initialRoomCode = '', onJoined }: JoinSession
             />
           </div>
 
-          <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] leading-relaxed text-slate-600">
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700">
             <input
               type="checkbox"
               checked={kvkkAccepted}
-              onChange={(e) => setKvkkAccepted(e.target.checked)}
-              className="mt-0.5"
+              onChange={(e) => {
+                setKvkkAccepted(e.target.checked);
+                if (e.target.checked) setError(null);
+              }}
+              className="cursor-pointer"
             />
-            <span>
-              <strong className="inline-flex items-center gap-1 text-slate-800">
-                <FiShield className="h-3 w-3 text-emerald-600" /> KVKK (6698) Bilgilendirmesi:
-              </strong>{' '}
-              Ses akışı yalnızca anlık yazıya çevirme ve sesli iletişim için bellek içinde işlenir;
-              ham ses kayıtları diskte veya veritabanında saklanmaz.
+            <span className="inline-flex flex-wrap items-center gap-1">
+              <FiShield className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+              <a
+                href="https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=6698&MevzuatTur=1&MevzuatTertip=5"
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="font-semibold text-sky-700 underline hover:text-sky-600"
+              >
+                KVKK Aydınlatma Metnini
+              </a>
+              <span>okudum, onaylıyorum.</span>
             </span>
           </label>
 
@@ -228,8 +237,8 @@ export function JoinSessionModal({ initialRoomCode = '', onJoined }: JoinSession
 
           <button
             type="submit"
-            disabled={loading}
-            className="w-full rounded-lg bg-sky-600 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-500 disabled:opacity-60"
+            disabled={loading || !kvkkAccepted}
+            className="w-full rounded-lg bg-sky-600 py-2.5 text-sm font-semibold text-white transition hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {loading
               ? 'Bağlanılıyor...'

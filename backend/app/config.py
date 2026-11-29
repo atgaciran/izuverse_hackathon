@@ -70,7 +70,7 @@ class Settings(BaseSettings):
     livekit_url: str = "wss://grup6.solveline.com.tr/livekit"
 
     # Oda, Interrupt, KVKK & WebSocket Güvenlik Ayarları
-    persist_transcripts: bool = False  # KVKK veri minimizasyonu: transkriptler varsayılan olarak DB/diske yazılmaz
+    persist_transcripts: bool = True   # Açık rıza ile canlı transkriptlerin Supabase'e kaydedilmesi (KVKK DELETE ile silinir)
     interrupt_lock_timeout_seconds: int = 120
     snapshot_every_n_patches: int = 5
     max_audio_chunk_bytes: int = 10 * 1024 * 1024  # 10 MB (Groq 25 MB limitinin altında)

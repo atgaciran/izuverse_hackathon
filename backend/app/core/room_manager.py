@@ -157,7 +157,7 @@ class RoomManager:
         repository: BaseRepository,
         lock_timeout_seconds: int = 120,
         snapshot_every_n_patches: int = 5,
-        persist_transcripts: bool = False,
+        persist_transcripts: bool = True,
     ) -> None:
         self._repo = repository
         self._rooms: dict[str, Room] = {}
