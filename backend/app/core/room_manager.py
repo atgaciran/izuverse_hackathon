@@ -208,23 +208,22 @@ class RoomManager:
         self._rooms[session_id] = room
         self._code_to_id[room_code] = session_id
 
-        self._spawn_bg(
-            self._repo.create_session(
+        async def _persist_new_room() -> None:
+            await self._repo.create_session(
                 session_id,
                 room_code,
                 title,
                 password_hash=room.password_hash,
             )
-        )
-        self._spawn_bg(
-            self._repo.save_snapshot(
+            await self._repo.save_snapshot(
                 session_id,
                 version=0,
                 graph_json=initial_graph.model_dump(by_alias=True),
                 trigger_type="init",
                 created_by="system",
             )
-        )
+
+        self._spawn_bg(_persist_new_room())
         return room
 
     async def get_or_restore_room(self, session_id_or_code: str) -> Optional[Room]:

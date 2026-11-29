@@ -382,15 +382,16 @@ class ClaudeClient:
             "tool_choice": {"type": "tool", "name": tool_name},
             "timeout": timeout_seconds,
         }
-        # Claude 5.x modelleri `temperature` parametresini deprecated sayıp HTTP 400 döner.
-        if not model.startswith(("claude-haiku-5", "claude-sonnet-5", "claude-opus-5")):
-            request_kwargs["temperature"] = temperature
-
+        # Yeni anthropic SDK sürümlerinde `temperature` üst düzey kwarg olarak kaldırıldığı için
+        # `messages.create(...)` çağrısına doğrudan `temperature` geçmiyoruz.
         # DeepSeek modelleri (deepseek-flash / deepseek-v4-pro) varsayılan olarak thinking modunda
         # açılır ve thinking modunda `tool_choice: {"type": "tool", ...}` HTTP 400 döndürür.
-        # Non-thinking moda çekerek hem tool_choice'u uyumlu hâle getiriyor hem gecikmeyi düşürüyoruz.
+        # `extra_body` ile non-thinking moda çekip temperature'ı JSON gövdesinde gönderiyoruz.
         if self._config.is_deepseek or model.lower().startswith("deepseek"):
-            request_kwargs["extra_body"] = {"thinking": {"type": "disabled"}}
+            request_kwargs["extra_body"] = {
+                "thinking": {"type": "disabled"},
+                "temperature": temperature,
+            }
 
         last_exc: Optional[BaseException] = None
 
