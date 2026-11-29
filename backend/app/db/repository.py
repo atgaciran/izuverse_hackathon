@@ -8,7 +8,13 @@ from app.config import Settings
 
 class BaseRepository(ABC):
     @abstractmethod
-    async def create_session(self, session_id: str, room_code: str, title: str) -> None: ...
+    async def create_session(
+        self,
+        session_id: str,
+        room_code: str,
+        title: str,
+        password_hash: Optional[str] = None,
+    ) -> None: ...
 
     @abstractmethod
     async def room_code_exists(self, room_code: str) -> bool: ...
@@ -61,12 +67,19 @@ class MemoryRepository(BaseRepository):
         self._transcripts: dict[str, list[dict[str, Any]]] = {}
         self._artifacts: dict[str, dict[str, Any]] = {}
 
-    async def create_session(self, session_id: str, room_code: str, title: str) -> None:
+    async def create_session(
+        self,
+        session_id: str,
+        room_code: str,
+        title: str,
+        password_hash: Optional[str] = None,
+    ) -> None:
         self._sessions[session_id] = {
             "id": session_id,
             "room_code": room_code,
             "title": title,
             "status": "active",
+            "password_hash": password_hash,
         }
         self._snapshots.setdefault(session_id, [])
         self._transcripts.setdefault(session_id, [])

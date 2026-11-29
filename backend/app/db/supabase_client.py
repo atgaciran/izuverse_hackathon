@@ -69,11 +69,22 @@ class SupabaseRepository(BaseRepository):
         except Exception as exc:
             logger.warning("Supabase yazma hatası (%s) — RAM akışı devam ediyor: %s", table, exc)
 
-    async def create_session(self, session_id: str, room_code: str, title: str) -> None:
-        await self._safe_post(
-            "sessions",
-            {"id": session_id, "room_code": room_code, "title": title, "status": "active"},
-        )
+    async def create_session(
+        self,
+        session_id: str,
+        room_code: str,
+        title: str,
+        password_hash: Optional[str] = None,
+    ) -> None:
+        payload: dict[str, Any] = {
+            "id": session_id,
+            "room_code": room_code,
+            "title": title,
+            "status": "active",
+        }
+        if password_hash is not None:
+            payload["password_hash"] = password_hash
+        await self._safe_post("sessions", payload)
 
     async def room_code_exists(self, room_code: str) -> bool:
         try:

@@ -103,6 +103,7 @@ interface WhiteboardStore {
   livekitStatus: LiveKitStatus;
   aiProcessing: boolean;
   lastError: string | null;
+  notifications: Array<{ id: string; message: string }>;
 
   rfNodes: Node[];
   rfEdges: Edge[];
@@ -116,9 +117,11 @@ interface WhiteboardStore {
     roomCode: string;
     userId: string;
     userName: string;
+    password?: string;
   }) => Promise<void>;
   leaveRoom: () => void;
   clearError: () => void;
+  dismissNotification: (id: string) => void;
   setLiveKitMic: (enabled: boolean) => Promise<void>;
 
   handleServerEvent: (event: ServerWsEvent) => void;
@@ -164,6 +167,7 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
   livekitStatus: 'disconnected',
   aiProcessing: false,
   lastError: null,
+  notifications: [],
 
   rfNodes: [],
   rfEdges: [],
@@ -172,7 +176,7 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
   transcripts: [],
   history: [],
 
-  joinRoom: async ({ sessionId, roomCode, userId, userName }) => {
+  joinRoom: async ({ sessionId, roomCode, userId, userName, password }) => {
     // URL'ye ?room=WB-XXXX ekle (paylaşım kolaylığı)
     const nextUrl = new URL(window.location.href);
     nextUrl.searchParams.set('room', roomCode);
@@ -184,6 +188,7 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
       roomCode,
       currentUser: { userId, name: userName, color: '#0284c7' },
       lastError: null,
+      notifications: [],
     });
 
     // 1. WebSocket oda bağlantısı
@@ -192,7 +197,7 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
       (event) => get().handleServerEvent(event),
       (status) => set({ wsStatus: status })
     );
-    wsClientInstance.connect(roomCode, userId, userName);
+    wsClientInstance.connect(roomCode, userId, userName, password);
 
     // 2. LiveKit ses odası bağlantısı (aynı roomCode ile otomatik oda)
     try {
@@ -230,6 +235,9 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
   },
 
   clearError: () => set({ lastError: null }),
+
+  dismissNotification: (id: string) =>
+    set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) })),
 
   setLiveKitMic: async (enabled: boolean) => {
     await livekitClientInstance?.setMicrophoneEnabled(enabled);
@@ -459,6 +467,38 @@ export const useWhiteboardStore = create<WhiteboardStore>((set, get) => ({
   },
 
   syncFromServer: (state, participants, transcripts) => {
+    const prevParticipants = get().participants;
+    const currentUserId = get().currentUser.userId;
+
+    // İlk bağlantıdan sonra yeni katılan veya ayrılan kişiler için bildirim oluştur
+    if (prevParticipants.length > 0) {
+      const prevIds = new Set(prevParticipants.map((p) => p.userId));
+      const nextIds = new Set(participants.map((p) => p.userId));
+
+      const joinedUsers = participants.filter(
+        (p) => !prevIds.has(p.userId) && p.userId !== currentUserId
+      );
+      const leftUsers = prevParticipants.filter(
+        (p) => !nextIds.has(p.userId) && p.userId !== currentUserId
+      );
+
+      for (const u of joinedUsers) {
+        const nid = `join_${u.userId}_${Date.now()}`;
+        set((s) => ({
+          notifications: [...s.notifications, { id: nid, message: `${u.name} oturuma katıldı` }],
+        }));
+        window.setTimeout(() => get().dismissNotification(nid), 4500);
+      }
+
+      for (const u of leftUsers) {
+        const nid = `left_${u.userId}_${Date.now()}`;
+        set((s) => ({
+          notifications: [...s.notifications, { id: nid, message: `${u.name} oturumdan ayrıldı` }],
+        }));
+        window.setTimeout(() => get().dismissNotification(nid), 4500);
+      }
+    }
+
     const nextRfEdges = toReactFlowEdges(state.edges);
     const nextRfNodes = applyDagreLayout(toReactFlowNodes(state.nodes), nextRfEdges, 'TB', true);
     set({

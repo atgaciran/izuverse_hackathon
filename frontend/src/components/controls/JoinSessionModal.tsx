@@ -9,6 +9,7 @@ interface JoinSessionModalProps {
     roomCode: string;
     userId: string;
     userName: string;
+    password?: string;
   }) => void;
 }
 
@@ -17,6 +18,7 @@ export function JoinSessionModal({ initialRoomCode = '', onJoined }: JoinSession
   const [roomCode, setRoomCode] = useState(initialRoomCode);
   const [customRoomCode, setCustomRoomCode] = useState('');
   const [roomTitle, setRoomTitle] = useState('');
+  const [roomPassword, setRoomPassword] = useState('');
   const [mode, setMode] = useState<'join' | 'create'>(initialRoomCode ? 'join' : 'create');
   const [kvkkAccepted, setKvkkAccepted] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -43,13 +45,15 @@ export function JoinSessionModal({ initialRoomCode = '', onJoined }: JoinSession
       if (mode === 'create') {
         const created = await createSession(
           roomTitle.trim() || 'Canlı Oturum',
-          customRoomCode.trim() || undefined
+          customRoomCode.trim() || undefined,
+          roomPassword.trim() || undefined
         );
         onJoined({
           sessionId: created.session_id,
           roomCode: created.room_code,
           userId,
           userName: cleanName,
+          password: roomPassword.trim() || undefined,
         });
       } else {
         const cleanCode = roomCode.trim().toUpperCase();
@@ -58,12 +62,13 @@ export function JoinSessionModal({ initialRoomCode = '', onJoined }: JoinSession
           setLoading(false);
           return;
         }
-        const existing = await getSession(cleanCode);
+        const existing = await getSession(cleanCode, roomPassword.trim() || undefined);
         onJoined({
           sessionId: existing.session_id,
           roomCode: existing.room_code,
           userId,
           userName: cleanName,
+          password: roomPassword.trim() || undefined,
         });
       }
     } catch (err) {
@@ -180,6 +185,24 @@ export function JoinSessionModal({ initialRoomCode = '', onJoined }: JoinSession
               />
             </div>
           )}
+
+          <div>
+            <label htmlFor="wb-password" className="mb-1 block text-xs font-medium text-slate-700">
+              Oda Şifresi{' '}
+              <span className="font-normal text-slate-400">
+                {mode === 'create' ? '(opsiyonel — koruma için)' : '(oda şifreliyse)'}
+              </span>
+            </label>
+            <input
+              id="wb-password"
+              name="roomPassword"
+              type="password"
+              value={roomPassword}
+              onChange={(e) => setRoomPassword(e.target.value)}
+              placeholder={mode === 'create' ? 'İsteğe bağlı oda şifresi' : 'Oda şifresi (varsa)'}
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none"
+            />
+          </div>
 
           <label className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] leading-relaxed text-slate-600">
             <input

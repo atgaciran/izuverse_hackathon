@@ -39,6 +39,7 @@ class CreateSessionRequest(BaseModel):
 
     title: str = "Canlı Oturum"
     room_code: Optional[str] = Field(default=None, alias="roomCode")
+    password: Optional[str] = Field(default=None, max_length=64)
 
     @field_validator("room_code")
     @classmethod
@@ -59,6 +60,7 @@ class CreateSessionResponse(BaseModel):
     session_id: str
     room_code: str
     title: str
+    has_password: bool = False
 
 
 class HealthResponse(BaseModel):

@@ -1,6 +1,6 @@
 """REST API uç noktaları: /api/sessions, /summary, /health ve KVKK silme."""
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.core.room_manager import RoomCodeConflictError
 from app.models.events import (
@@ -39,6 +39,7 @@ async def create_session(
         room = await room_manager.create_room(
             title=body.title,
             custom_room_code=body.room_code,
+            password=body.password,
         )
     except RoomCodeConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -46,19 +47,27 @@ async def create_session(
         session_id=room.session_id,
         room_code=room.room_code,
         title=room.title,
+        has_password=bool(room.password_hash),
     )
 
 
 @router.get("/sessions/{session_id}")
-async def get_session(session_id: str, request: Request) -> dict:
+async def get_session(
+    session_id: str,
+    request: Request,
+    password: str | None = Query(default=None),
+) -> dict:
     room_manager = request.app.state.room_manager
     room = await room_manager.get_or_restore_room(session_id)
     if not room:
         raise HTTPException(status_code=404, detail="Oturum bulunamadı.")
+    if not room.verify_password(password):
+        raise HTTPException(status_code=403, detail="Oda şifresi hatalı.")
     return {
         "session_id": room.session_id,
         "room_code": room.room_code,
         "title": room.title,
+        "has_password": bool(room.password_hash),
         "state": room.build_state_sync_payload(),
     }
 

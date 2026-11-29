@@ -5,6 +5,7 @@ temsil eder (1 cihaz = 1 user_id). Konuşmacı ayrıştırma (diarization) gerek
 """
 
 import asyncio
+import hashlib
 import json
 import logging
 import random
@@ -49,12 +50,19 @@ class ConnectedClient:
     color: str
 
 
+def _hash_password(password: Optional[str]) -> Optional[str]:
+    if not password or not password.strip():
+        return None
+    return hashlib.sha256(password.strip().encode("utf-8")).hexdigest()
+
+
 @dataclass
 class Room:
     session_id: str
     room_code: str
     title: str
     graph: GraphState
+    password_hash: Optional[str] = None
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     clients: dict[str, ConnectedClient] = field(default_factory=dict)
     transcripts: list[TranscriptEntry] = field(default_factory=list)
@@ -70,6 +78,11 @@ class Room:
     stt_latencies_ms: list[int] = field(default_factory=list)
     llm_latencies_ms: list[int] = field(default_factory=list)
     patch_payload_bytes: list[int] = field(default_factory=list)
+
+    def verify_password(self, password: Optional[str]) -> bool:
+        if not self.password_hash:
+            return True
+        return _hash_password(password) == self.password_hash
 
     def build_metrics_payload(self) -> dict[str, Any]:
         avg_stt = (
@@ -174,12 +187,13 @@ class RoomManager:
         self,
         title: str = "Canlı Oturum",
         custom_room_code: Optional[str] = None,
+        password: Optional[str] = None,
     ) -> Room:
         session_id = str(uuid.uuid4())
         if custom_room_code:
             room_code = custom_room_code.strip().upper()
             if room_code in self._code_to_id or await self._repo.room_code_exists(room_code):
-                raise RoomCodeConflictError(f"'{room_code}' oda kodu zaten kullanımda.")
+                raise RoomCodeConflictError(f"'{room_code}' oda kodu zaten mevcut. Farklı bir kod seçin.")
         else:
             room_code = self._generate_room_code()
 
@@ -189,11 +203,19 @@ class RoomManager:
             room_code=room_code,
             title=title,
             graph=initial_graph,
+            password_hash=_hash_password(password),
         )
         self._rooms[session_id] = room
         self._code_to_id[room_code] = session_id
 
-        self._spawn_bg(self._repo.create_session(session_id, room_code, title))
+        self._spawn_bg(
+            self._repo.create_session(
+                session_id,
+                room_code,
+                title,
+                password_hash=room.password_hash,
+            )
+        )
         self._spawn_bg(
             self._repo.save_snapshot(
                 session_id,
@@ -230,6 +252,7 @@ class RoomManager:
             room_code=sess["room_code"],
             title=sess.get("title", "Canlı Oturum"),
             graph=graph,
+            password_hash=sess.get("password_hash"),
         )
         for tr in restored.get("transcripts", []):
             room.transcripts.append(

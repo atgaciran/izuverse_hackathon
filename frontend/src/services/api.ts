@@ -14,11 +14,15 @@ export interface LiveKitTokenResult {
 
 export async function createSession(
   title = 'Canlı Oturum',
-  roomCode?: string
+  roomCode?: string,
+  password?: string
 ): Promise<CreateSessionResult> {
-  const payload: { title: string; room_code?: string } = { title };
+  const payload: { title: string; room_code?: string; password?: string } = { title };
   if (roomCode && roomCode.trim()) {
     payload.room_code = roomCode.trim().toUpperCase();
+  }
+  if (password && password.trim()) {
+    payload.password = password.trim();
   }
 
   const res = await fetch(`${API_URL}/api/sessions`, {
@@ -39,15 +43,24 @@ export async function createSession(
   return res.json();
 }
 
-export async function getSession(sessionIdOrCode: string) {
-  const res = await fetch(`${API_URL}/api/sessions/${encodeURIComponent(sessionIdOrCode)}`);
+export async function getSession(sessionIdOrCode: string, password?: string) {
+  const query = password?.trim() ? `?password=${encodeURIComponent(password.trim())}` : '';
+  const res = await fetch(`${API_URL}/api/sessions/${encodeURIComponent(sessionIdOrCode)}${query}`);
   if (!res.ok) {
-    throw new Error('Oda bulunamadı. Oda kodunu kontrol edin.');
+    let detail = 'Oda bulunamadı. Oda kodunu kontrol edin.';
+    try {
+      const errJson = await res.json();
+      if (errJson?.detail) detail = String(errJson.detail);
+    } catch {
+      // ignore
+    }
+    throw new Error(detail);
   }
   return res.json() as Promise<{
     session_id: string;
     room_code: string;
     title: string;
+    has_password?: boolean;
   }>;
 }
 

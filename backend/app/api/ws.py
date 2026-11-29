@@ -29,6 +29,7 @@ async def whiteboard_ws(
     session_id: str,
     user_id: str = Query(default=""),
     user_name: str = Query(default="Katılımcı"),
+    password: str | None = Query(default=None),
 ) -> None:
     room_manager = websocket.app.state.room_manager
     orchestrator = websocket.app.state.orchestrator
@@ -37,6 +38,9 @@ async def whiteboard_ws(
     room = await room_manager.get_or_restore_room(session_id)
     if not room:
         await websocket.close(code=4004, reason="Oturum bulunamadı")
+        return
+    if not room.verify_password(password):
+        await websocket.close(code=4003, reason="Oda şifresi hatalı")
         return
 
     resolved_user_id = user_id.strip() or f"u_{uuid.uuid4().hex[:8]}"

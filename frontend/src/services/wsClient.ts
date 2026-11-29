@@ -19,12 +19,13 @@ export class WhiteboardWsClient {
     this.onStatus = onStatus;
   }
 
-  connect(sessionIdOrCode: string, userId: string, userName: string) {
+  connect(sessionIdOrCode: string, userId: string, userName: string, password?: string) {
     this.disconnect();
     const baseWs = import.meta.env.VITE_WS_URL ?? 'ws://localhost:8000';
+    const passQuery = password?.trim() ? `&password=${encodeURIComponent(password.trim())}` : '';
     this.url = `${baseWs}/ws/${encodeURIComponent(sessionIdOrCode)}?user_id=${encodeURIComponent(
       userId
-    )}&user_name=${encodeURIComponent(userName)}`;
+    )}&user_name=${encodeURIComponent(userName)}${passQuery}`;
     this.shouldReconnect = true;
     this.openSocket();
   }
