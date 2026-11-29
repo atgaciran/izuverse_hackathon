@@ -30,15 +30,12 @@ Toplantılarda konuşulan fikirler, mimari kararlar ve iş akışları çoğu za
 
 ## Sistem Mimarisi
 
-```mermaid
-flowchart LR
-    U["Katılımcılar (Web Tarayıcı)"] -->|Web Speech API / Ses| FE["Frontend (React + React Flow)"]
-    FE <-->|WebSocket (State Sync / Patch)| BE["Backend (FastAPI)"]
-    FE <-->|WebRTC Ses| LK["LiveKit SFU"]
-    BE -->|Ses -> Metin| STT["STT Katmanı (Groq Whisper / Alternatifler)"]
-    BE -->|Delta Patch & Özet| AI["AI Engine (Anthropic Claude API)"]
-    BE -->|Asenkron Kalıcılık & Kurtarma| DB["Supabase (PostgreSQL)"]
-```
+- **Frontend (React + React Flow):** Katılımcıların tarayıcı üzerinden ses/transkript akışını başlatmasını, canlı diyagramı görüntülemesini, müdahale modunda düzenleme yapmasını ve dışa aktarım almasını sağlar.
+- **Backend (FastAPI):** Oda yönetimi, SHA-256 şifre doğrulaması, WebSocket üzerinden gerçek zamanlı durum senkronizasyonu (`state_sync` / `patch`) ve müdahale kilidi koordinasyonunu yürütür.
+- **LiveKit SFU:** Çoklu cihazlar arasında düşük gecikmeli WebRTC ses iletişimini yönetir.
+- **STT Katmanı:** Birincil olarak tarayıcı Web Speech API (`tr-TR`), sunucu tarafında ise Groq Whisper (veya yapılandırılan alternatif STT sağlayıcısı) ile konuşmayı metne dönüştürür.
+- **AI Engine (Anthropic Claude API):** Gelen transkript ve mevcut grafik durumundan artımlı grafik yamaları (delta patch) ile toplantı özeti üretir.
+- **Supabase (PostgreSQL):** Oturumları, grafik snapshot'larını, transkriptleri ve toplantı çıktılarını asenkron olarak kalıcı hâle getirir; sunucu yeniden başladığında kurtarma (crash recovery) sağlar.
 
 ---
 
