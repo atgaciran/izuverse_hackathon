@@ -431,3 +431,38 @@ def test_cross_step_end_to_end_compatibility(client: TestClient):
     assert client.delete("/api/sessions/uyum-6").status_code == 200
     assert client.get("/api/sessions/UYUM-6").status_code == 404
     assert client.get("/api/sessions/UYUM-6/metrics").status_code == 404
+
+
+def test_ai_fallback_and_exception_broadcast_error_event(client: TestClient):
+    """Hata 1 testi: DeltaService fallback veya LLM istisnası artık sessizce yutulmamalı."""
+    from unittest.mock import AsyncMock
+    from app.ai_engine.interface import GraphDeltaResult
+
+    session_id = client.post("/api/sessions", json={"title": "AI Hata Bildirimi"}).json()["session_id"]
+    orch = client.app.state.orchestrator
+
+    with client.websocket_connect(f"/ws/{session_id}?user_id=u_1&user_name=Ozge") as ws:
+        ws.receive_json()  # initial state_sync
+
+        # 1. DeltaService fallback:<reason> döndürürse Frontend'e AI_FALLBACK error eventi gitmeli
+        orch._llm.generate_graph_delta = AsyncMock(
+            return_value=GraphDeltaResult(
+                intent="chitchat",
+                operations=[],
+                reasoning="fallback:api_error",
+            )
+        )
+        ws.send_json({"type": "transcript_input", "text": "Kullanıcı ödeme adımına geçer"})
+        assert ws.receive_json()["type"] == "transcript_added"
+        err1 = ws.receive_json()
+        assert err1["type"] == "error"
+        assert err1["code"] == "AI_FALLBACK"
+        assert "api_error" in err1["message"]
+
+        # 2. Beklenmedik LLM hatasında Frontend'e AI_ERROR eventi gitmeli
+        orch._llm.generate_graph_delta = AsyncMock(side_effect=RuntimeError("boom"))
+        ws.send_json({"type": "transcript_input", "text": "Sepet onaylanır"})
+        assert ws.receive_json()["type"] == "transcript_added"
+        err2 = ws.receive_json()
+        assert err2["type"] == "error"
+        assert err2["code"] == "AI_ERROR"

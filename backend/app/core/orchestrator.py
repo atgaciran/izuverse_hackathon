@@ -109,6 +109,14 @@ class AIOrchestrator:
             return
         except Exception as exc:
             logger.exception("STT hatası (%s): %s", self._stt.provider_name, exc)
+            await self._rooms.broadcast(
+                room,
+                {
+                    "type": "error",
+                    "code": "STT_ERROR",
+                    "message": f"Ses yazıya çevrilemedi ({self._stt.provider_name}).",
+                },
+            )
             return
 
         stt_ms = int((time.perf_counter() - started) * 1000)
@@ -217,16 +225,44 @@ class AIOrchestrator:
             return
         except Exception as exc:
             logger.exception("LLM graf delta hatası: %s", exc)
+            await self._rooms.broadcast(
+                room,
+                {
+                    "type": "error",
+                    "code": "AI_ERROR",
+                    "message": "AI şema servisi geçici bir hata verdi.",
+                },
+            )
             return
 
         llm_ms = int((time.perf_counter() - started) * 1000)
         room.llm_latencies_ms.append(llm_ms)
         logger.info(
-            "LLM delta tamamlandı (%d ms, intent=%s, ops=%d)",
+            "LLM delta tamamlandı (%d ms, intent=%s, ops=%d, reasoning=%s)",
             llm_ms,
             delta.intent,
             len(delta.operations),
+            delta.reasoning,
         )
+
+        # DeltaService hataları sessizce "fallback:<reason>" ile chitchat'e çevirir;
+        # kullanıcıya görünür hata bildirimi gönder.
+        if delta.reasoning and delta.reasoning.startswith("fallback:"):
+            reason = delta.reasoning.split(":", 1)[1]
+            logger.warning(
+                "AI fallback tetiklendi (room=%s, reason=%s)",
+                room.session_id,
+                reason,
+            )
+            await self._rooms.broadcast(
+                room,
+                {
+                    "type": "error",
+                    "code": "AI_FALLBACK",
+                    "message": f"AI şema üretemedi ({reason}).",
+                },
+            )
+            return
 
         if delta.intent == "chitchat" or not delta.operations:
             return

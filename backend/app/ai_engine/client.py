@@ -399,9 +399,13 @@ class ClaudeClient:
                 status_code = _extract_status_code(exc)
                 retryable = _is_retryable_error(exc)
 
+                safe_exc_detail = _redact_secret(
+                    str(exc),
+                    self._config.anthropic_api_key,
+                )[:300]
                 logger.warning(
                     "claude_call_error model=%s tool_name=%s attempt=%d/%d "
-                    "latency_ms=%.2f retryable=%s status_code=%s error_type=%s",
+                    "latency_ms=%.2f retryable=%s status_code=%s error_type=%s detail=%s",
                     model,
                     tool_name,
                     attempt,
@@ -410,6 +414,7 @@ class ClaudeClient:
                     retryable,
                     status_code,
                     type(exc).__name__,
+                    safe_exc_detail,
                 )
 
                 if not retryable:
