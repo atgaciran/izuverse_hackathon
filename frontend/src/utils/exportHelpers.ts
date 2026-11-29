@@ -41,7 +41,17 @@ export async function exportMermaidToPng(
   }
 
   const renderId = `mermaid_export_${Date.now()}`;
-  const { svg } = await mermaid.render(renderId, mermaidCode);
+  let svg: string;
+  try {
+    const rendered = await mermaid.render(renderId, mermaidCode);
+    svg = rendered.svg;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes('dynamically imported module') || msg.includes('Importing a module script failed')) {
+      throw new Error('Uygulama sunucuda güncellendi. Lütfen sayfayı yenileyip (F5) tekrar deneyin.');
+    }
+    throw err;
+  }
 
   const parser = new DOMParser();
   const doc = parser.parseFromString(svg, 'image/svg+xml');
