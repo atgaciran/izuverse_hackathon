@@ -1,6 +1,10 @@
 # Whiteboard-Live
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **Whiteboard-Live**, ekip toplantıları ve beyin fırtınası oturumları sırasında konuşulanları gerçek zamanlı olarak dinleyip canlı akış diyagramlarına (flowchart / sistem şeması) dönüştüren, çok kullanıcılı ve yapay zekâ destekli bir ortak beyaz tahta platformudur.
+
+**Dokümantasyon:** [Sistem Mimarisi](docs/ARCHITECTURE.md) · [API & WebSocket Sözleşmesi](docs/API.md) · [Güvenlik & KVKK](SECURITY.md) · [Katkı Rehberi](CONTRIBUTING.md) · [Lisans (MIT)](LICENSE)
 
 ---
 
@@ -101,11 +105,18 @@ Toplantılarda konuşulan fikirler, mimari kararlar ve iş akışları çoğu za
 │   │   └── utils/              # Dagre yerleşimi ve dışa aktarım yardımcıları
 │   ├── Dockerfile
 │   └── package.json
+├── docs/
+│   ├── ARCHITECTURE.md         # Sistem mimarisi, durum makinesi ve veri akışı
+│   └── API.md                  # REST API ve WebSocket olay protokolü sözleşmesi
 ├── Caddyfile                   # Otomatik HTTPS ve yönlendirme yapılandırması
 ├── docker-compose.yml          # Üretim ortamı servis tanımları
 ├── livekit.yaml.example        # LiveKit sunucu yapılandırma şablonu
 ├── .env.deploy.example         # Ortam değişkenleri şablonu
-└── DEPLOY.md                   # Sunucu dağıtım notları
+├── DEPLOY.md                   # Sunucu dağıtım notları
+├── LICENSE                     # MIT açık kaynak lisansı
+├── CONTRIBUTING.md             # Katkıda bulunma ve test rehberi
+├── SECURITY.md                 # Güvenlik politikası ve 6698 sayılı KVKK uyumu
+└── CODE_OF_CONDUCT.md          # Topluluk davranış kuralları
 ```
 
 ---
@@ -295,3 +306,20 @@ USE_MOCK_AI=true STT_PROVIDER=mock STORAGE_MODE=memory python -m pytest tests/te
 - `.env` ve `livekit.yaml` dosyaları `.gitignore` içindedir; API anahtarları ve gizli bilgiler sürüm kontrolüne eklenmemelidir.
 - Oda şifreleri düz metin olarak değil, SHA-256 hash biçiminde saklanır.
 - Mikrofon erişimi tarayıcı güvenlik politikaları gereği üretim ortamında **HTTPS** (yerelde `localhost`) üzerinden çalışır.
+- 6698 sayılı KVKK kapsamındaki tüm teknik ve idari tedbirler için [SECURITY.md](SECURITY.md) dosyasına bakın.
+
+---
+
+## Açık Kaynak Uyumu ve Lisans
+
+Bu proje **[MIT Lisansı](LICENSE)** altında açık kaynak olarak yayımlanmaktadır. Kullanılan temel açık kaynak bağımlılıklarının tümü MIT ile uyumlu esnek (permissive) lisanslara sahiptir:
+
+| Bileşen | Lisans |
+| --- | --- |
+| React, Vite, Tailwind CSS, Zustand, Zod | MIT |
+| `@xyflow/react` (React Flow), `@dagrejs/dagre`, Mermaid | MIT |
+| FastAPI, Pydantic, Uvicorn | MIT / BSD |
+| LiveKit Server & `livekit-client`, Caddy | Apache-2.0 |
+| PostgreSQL / Supabase | PostgreSQL / Apache-2.0 |
+
+Katkı kuralları için [CONTRIBUTING.md](CONTRIBUTING.md), topluluk standartları için [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), detaylı teknik belgeler için [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ve [docs/API.md](docs/API.md) dosyalarına başvurabilirsiniz.
