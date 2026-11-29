@@ -28,9 +28,8 @@ export function TranscriptPanel() {
         ) : (
           transcripts.map((t) => (
             <div key={t.id} className="rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-              <div className="flex items-center justify-between text-xs">
+              <div className="flex items-center text-xs">
                 <span className="font-semibold text-sky-700">{t.userName}</span>
-                <span className="text-slate-400">{t.timestamp}</span>
               </div>
               <p className="mt-1 text-sm text-slate-800">{t.text}</p>
             </div>

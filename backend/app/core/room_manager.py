@@ -157,12 +157,14 @@ class RoomManager:
         repository: BaseRepository,
         lock_timeout_seconds: int = 120,
         snapshot_every_n_patches: int = 5,
+        persist_transcripts: bool = False,
     ) -> None:
         self._repo = repository
         self._rooms: dict[str, Room] = {}
         self._code_to_id: dict[str, str] = {}
         self._lock_timeout = lock_timeout_seconds
         self._snapshot_interval = snapshot_every_n_patches
+        self._persist_transcripts = persist_transcripts
 
     @property
     def active_room_count(self) -> int:
@@ -335,7 +337,8 @@ class RoomManager:
         async with room.lock:
             room.transcripts.append(entry)
 
-        self._spawn_bg(self._repo.save_transcript(room.session_id, user_id, user_name, text))
+        if self._persist_transcripts:
+            self._spawn_bg(self._repo.save_transcript(room.session_id, user_id, user_name, text))
         await self.broadcast(
             room,
             {

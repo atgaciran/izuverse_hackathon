@@ -6,7 +6,7 @@ Bu doküman, **Whiteboard-Live** platformunun bilgi güvenliği tasarım ilkeler
 
 ## 1. 6698 Sayılı KVKK Kapsamında Alınan Tedbirler
 
-- **Ham Ses Verisinin Kalıcı Saklanmaması (Veri Minimizasyonu):** Canlı mikrofon ses akışları yalnızca bellek içinde (ephemeral stream) konuşmadan metne (STT) dönüştürülür; ham ses kayıtları diskte veya veritabanında **hiçbir şekilde kalıcı olarak saklanmaz**.
+- **Ham Ses ve Transkriptlerin Kalıcı Saklanmaması (Veri Minimizasyonu / Privacy-by-Default):** Canlı mikrofon ses akışları ve konuşma transkriptleri yalnızca oturum süresince sunucunun geçici belleğinde (RAM) işlenir; varsayılan olarak (`PERSIST_TRANSCRIPTS=false`) **ne ham ses ne de konuşma transkriptleri diske veya veritabanına kalıcı olarak kaydedilmez**. Veritabanında yalnızca yapısal diyagram snapshot'ları, SHA-256 özetli oda bilgisi ve kullanıcının talep ettiği özetler tutulur.
 - **Unutulma / Kalıcı Silme Hakkı:** `DELETE /api/sessions/{session_id}` uç noktası çağrıldığında oturuma ait tüm kayıtlar hem sunucu belleğinden (RAM) hem de veritabanındaki ilişkili tablolardan (`sessions`, `graph_snapshots`, `transcripts`, `meeting_artifacts` — `ON DELETE CASCADE`) kalıcı olarak silinir.
 - **Amaçla Sınırlı İşleme:** Konuşma transkriptleri yalnızca aktif oturumun diyagram üretimi ve kullanıcı talebiyle oluşturulan toplantı özeti amacıyla işlenir.
 - **Kullanıcı Farkındalığı:** Tarayıcı mikrofon erişimi yalnızca kullanıcının açık tarayıcı izniyle başlatılır; odaya yeni katılımcı girdiğinde veya ayrıldığında tüm oturum üyelerine anlık bildirim gösterilir.

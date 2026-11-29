@@ -34,6 +34,7 @@ async def lifespan(app: FastAPI):
         repository=repository,
         lock_timeout_seconds=settings.interrupt_lock_timeout_seconds,
         snapshot_every_n_patches=settings.snapshot_every_n_patches,
+        persist_transcripts=settings.persist_transcripts,
     )
     orchestrator = AIOrchestrator(
         room_manager=room_manager,
