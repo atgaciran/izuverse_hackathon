@@ -3,7 +3,7 @@
 **Sorumlular:** Nihan & Naima (Yapay Zekâ Ekibi)  
 **Çalışma Klasörü:** `izuverse_hackathon/backend/app/ai_engine/` ve `izuverse_hackathon/backend/tests/ai_engine/`  
 **Referanslar:** `analiz.md`, `backend_sistem_mimarisi.md`, `entegrasyon_analizi.md`  
-**Son Güncelleme:** 2026-11-29 00:07
+**Son Güncelleme:** 2026-12-01 00:25
 
 ---
 
@@ -66,5 +66,11 @@
   - Gerçek Claude 5.5 ile 2 sahne demo senaryosunu uçtan uca doğrula: (1) **E-Ticaret Ödeme Akışı**, (2) **Afet/Kriz Koordinasyon Akışı**.
   - Sunum ve kök `README.md` için sayısal metrikleri çıkar: ortalama delta gecikmesi (`< 2.5 sn`), doğru kategori/düğüm oranı (`>= %85`), ortalama JSON patch boyutu (`< 5 KB` — `%90+` veri trafiği tasarrufu kanıtı).
 - [ ] **7. Bağımsız AI Test Router'ı (`router.py`) *(Opsiyonel)*:** `/api/ai/delta`, `/api/ai/summary`, `/api/ai/health` Swagger test uçları.
-- [ ] **8. Kod Dondurma (Feature Freeze), KVKK Kontrolü & Sahne Provası:**
-  - Sunumdan en az 4 saat önce yeni özellik eklemeyi durdur; loglarda ham konuşma / kişisel veri (6698 KVKK) sızıntısı olmadığını son kez doğrula ve 2 demo senaryosu provasına katıl.
+
+---
+
+## 4. Gelecek Geliştirmeler / Yol Haritası
+
+- **Kısa Vade (Dayanıklılık & Şablonlar):** Otomatik çoklu LLM geçişi (fallback) ve hazır sektör şablonlarına uygun diyagram üretimi.
+- **Orta Vade (Yeni Çıktılar & Çoklu Dil):** Zihin haritası, ER ve UML diyagram türleri desteği; çok dilli simultane çeviri ve yönetici özet raporu üretimi.
+- **Uzun Vade (Kurumsal & Yerel AI):** İnternetsiz yerel (On-Premise) LLM desteği ve kurumsal toplantı bilgi grafı (Knowledge Graph) altyapısı.
